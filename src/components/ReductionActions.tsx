@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ReductionAction } from "@/data/ghgData";
-import { CheckCircle2, Clock, PlayCircle } from "lucide-react";
+import { ReductionAction, getCategoryLabel } from "@/data/ghgData";
+import { CheckCircle2, Clock, PlayCircle, DollarSign } from "lucide-react";
 
 interface Props {
   actions: ReductionAction[];
@@ -34,9 +34,19 @@ export default function ReductionActions({ actions }: Props) {
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">{action.description}</p>
-                <div className="mt-auto flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">Escopo {action.scope}</span>
-                  <span className="font-semibold text-primary">-{action.estimatedReduction} tCO₂e</span>
+                <div className="mt-auto space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">
+                      Escopo {action.scope} · {getCategoryLabel(action.scope, action.categoryId)}
+                    </span>
+                    <span className="font-semibold text-primary">-{action.estimatedReduction} tCO₂e</span>
+                  </div>
+                  {action.investmentBRL > 0 && (
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <DollarSign className="h-3 w-3" />
+                      <span>Investimento: R$ {action.investmentBRL.toLocaleString("pt-BR")}</span>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center justify-between text-xs text-muted-foreground border-t pt-2">
                   <span>{action.responsible}</span>
