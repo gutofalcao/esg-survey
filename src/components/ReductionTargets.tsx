@@ -38,7 +38,7 @@ export default function ReductionTargets({ targets, sources }: Props) {
             <div key={target.id} className="space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className={`font-display font-semibold text-sm ${scopeColors[target.scope]}`}>
-                  Escopo {target.scope}
+                  Escopo {target.scope} — Meta {target.type === "absoluta" ? "Absoluta" : "de Intensidade"}
                 </h4>
                 <span className="text-xs text-muted-foreground">
                   Meta: -{target.reductionPercent}% até {target.targetYear} (base {target.baseYear})
