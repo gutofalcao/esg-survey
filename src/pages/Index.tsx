@@ -140,7 +140,18 @@ const Index = () => {
           {/* ===== METAS & AÇÕES ===== */}
           <TabsContent value="targets" className="space-y-6">
             <ReductionTargets targets={targets} sources={sources} />
-            <ReductionActions actions={actions} />
+            <TargetForm
+              targets={targets}
+              onAdd={t => setTargets(prev => [...prev, t])}
+              onUpdate={t => setTargets(prev => prev.map(x => x.id === t.id ? t : x))}
+              onRemove={id => setTargets(prev => prev.filter(x => x.id !== id))}
+            />
+            <ActionForm
+              actions={actions}
+              onAdd={a => setActions(prev => [...prev, a])}
+              onUpdate={a => setActions(prev => prev.map(x => x.id === a.id ? a : x))}
+              onRemove={id => setActions(prev => prev.filter(x => x.id !== id))}
+            />
           </TabsContent>
 
           {/* ===== ORGANIZAÇÃO ===== */}
