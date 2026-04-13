@@ -20,8 +20,8 @@ import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package
 
 const Index = () => {
   const [sources, setSources] = useState<EmissionSource[]>(defaultEmissionSources);
-  const [actions] = useState(defaultReductionActions);
-  const [targets] = useState(defaultTargets);
+  const [actions, setActions] = useState(defaultReductionActions);
+  const [targets, setTargets] = useState(defaultTargets);
   const [companyInfo, setCompanyInfo] = useState<CompanyInfo>(defaultCompanyInfo);
 
   const handleAddSource = (source: EmissionSource) => {
