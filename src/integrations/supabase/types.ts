@@ -14,7 +14,183 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      company_info: {
+        Row: {
+          base_year: number
+          cnpj: string
+          consolidation_approach: string
+          created_at: string
+          id: string
+          inventory_years: Json
+          name: string
+          responsible_email: string
+          responsible_person: string
+          sector: string
+          updated_at: string
+        }
+        Insert: {
+          base_year?: number
+          cnpj?: string
+          consolidation_approach?: string
+          created_at?: string
+          id?: string
+          inventory_years?: Json
+          name?: string
+          responsible_email?: string
+          responsible_person?: string
+          sector?: string
+          updated_at?: string
+        }
+        Update: {
+          base_year?: number
+          cnpj?: string
+          consolidation_approach?: string
+          created_at?: string
+          id?: string
+          inventory_years?: Json
+          name?: string
+          responsible_email?: string
+          responsible_person?: string
+          sector?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      emission_sources: {
+        Row: {
+          category_id: string
+          created_at: string
+          description: string
+          emission_factor: number
+          emission_factor_unit: string
+          gas: string
+          gwp: number
+          id: string
+          input_unit: string
+          is_biomass: boolean
+          methodology: string
+          scope: number
+          source: string
+          updated_at: string
+          years: Json
+        }
+        Insert: {
+          category_id: string
+          created_at?: string
+          description?: string
+          emission_factor?: number
+          emission_factor_unit?: string
+          gas?: string
+          gwp?: number
+          id?: string
+          input_unit?: string
+          is_biomass?: boolean
+          methodology?: string
+          scope: number
+          source: string
+          updated_at?: string
+          years?: Json
+        }
+        Update: {
+          category_id?: string
+          created_at?: string
+          description?: string
+          emission_factor?: number
+          emission_factor_unit?: string
+          gas?: string
+          gwp?: number
+          id?: string
+          input_unit?: string
+          is_biomass?: boolean
+          methodology?: string
+          scope?: number
+          source?: string
+          updated_at?: string
+          years?: Json
+        }
+        Relationships: []
+      }
+      reduction_actions: {
+        Row: {
+          category_id: string
+          created_at: string
+          deadline: string
+          description: string
+          estimated_reduction: number
+          id: string
+          investment_brl: number
+          responsible: string
+          scope: number
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          category_id: string
+          created_at?: string
+          deadline?: string
+          description?: string
+          estimated_reduction?: number
+          id?: string
+          investment_brl?: number
+          responsible?: string
+          scope: number
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          category_id?: string
+          created_at?: string
+          deadline?: string
+          description?: string
+          estimated_reduction?: number
+          id?: string
+          investment_brl?: number
+          responsible?: string
+          scope?: number
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      reduction_targets: {
+        Row: {
+          base_year: number
+          created_at: string
+          id: string
+          intensity_metric: string | null
+          reduction_percent: number
+          scope: number
+          target_year: number
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          base_year: number
+          created_at?: string
+          id?: string
+          intensity_metric?: string | null
+          reduction_percent: number
+          scope: number
+          target_year: number
+          type?: string
+          updated_at?: string
+        }
+        Update: {
+          base_year?: number
+          created_at?: string
+          id?: string
+          intensity_metric?: string | null
+          reduction_percent?: number
+          scope?: number
+          target_year?: number
+          type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
