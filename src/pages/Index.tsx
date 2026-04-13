@@ -1,9 +1,4 @@
-import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  defaultEmissionSources, defaultReductionActions, defaultTargets,
-  defaultCompanyInfo, type EmissionSource, type CompanyInfo
-} from "@/data/ghgData";
 import EmissionsSummary from "@/components/EmissionsSummary";
 import EmissionsChart from "@/components/EmissionsChart";
 import InventoryTable from "@/components/InventoryTable";
@@ -16,23 +11,32 @@ import MobileCombustionForm from "@/components/forms/MobileCombustionForm";
 import FugitiveEmissionsForm from "@/components/forms/FugitiveEmissionsForm";
 import ElectricityForm from "@/components/forms/ElectricityForm";
 import GenericScopeForm from "@/components/forms/GenericScopeForm";
+import { useInventoryData } from "@/hooks/useInventoryData";
 import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign } from "lucide-react";
 
 const Index = () => {
-  const [sources, setSources] = useState<EmissionSource[]>(defaultEmissionSources);
-  const [actions, setActions] = useState(defaultReductionActions);
-  const [targets, setTargets] = useState(defaultTargets);
-  const [companyInfo, setCompanyInfo] = useState<CompanyInfo>(defaultCompanyInfo);
+  const {
+    sources, actions, targets, companyInfo, loading,
+    addSource, removeSource,
+    addAction, updateAction, removeAction,
+    addTarget, updateTarget, removeTarget,
+    saveCompanyInfo,
+  } = useInventoryData();
 
-  const handleAddSource = (source: EmissionSource) => {
-    setSources(prev => [...prev, source]);
-  };
+  const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource };
 
-  const handleRemoveSource = (id: string) => {
-    setSources(prev => prev.filter(s => s.id !== id));
-  };
-
-  const formProps = { sources, onAddSource: handleAddSource, onRemoveSource: handleRemoveSource };
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center space-y-3">
+          <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center mx-auto animate-pulse">
+            <Leaf className="h-5 w-5 text-primary-foreground" />
+          </div>
+          <p className="text-muted-foreground text-sm">Carregando inventário…</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -66,40 +70,23 @@ const Index = () => {
             <TabsTrigger value="company">Organização</TabsTrigger>
           </TabsList>
 
-          {/* ===== VISÃO GERAL ===== */}
           <TabsContent value="overview" className="space-y-6">
             <EmissionsChart sources={sources} />
           </TabsContent>
 
-          {/* ===== ESCOPO 1 — Emissões Diretas ===== */}
           <TabsContent value="scope1" className="space-y-6">
             <div className="flex items-center gap-2 mb-2">
               <div className="h-3 w-3 rounded-full bg-scope1" />
               <h2 className="text-lg font-display font-bold">Escopo 1 — Emissões Diretas</h2>
             </div>
-
             <StationaryCombustionForm {...formProps} />
             <MobileCombustionForm {...formProps} />
             <FugitiveEmissionsForm {...formProps} />
-
-            <GenericScopeForm
-              {...formProps} scope={1} categoryId="processos_industriais"
-              title="Processos Industriais" description="Emissões de processos físicos ou químicos de produção (não combustão)"
-              icon={Cog} iconColor="text-scope1"
-            />
-            <GenericScopeForm
-              {...formProps} scope={1} categoryId="agropecuaria"
-              title="Agropecuária" description="Fermentação entérica, manejo de dejetos, cultivo de arroz, solos agrícolas"
-              icon={TreePine} iconColor="text-scope1"
-            />
-            <GenericScopeForm
-              {...formProps} scope={1} categoryId="mudanca_uso_solo"
-              title="Mudança de Uso do Solo" description="Alterações no estoque de carbono do solo e biomassa"
-              icon={Shovel} iconColor="text-scope1"
-            />
+            <GenericScopeForm {...formProps} scope={1} categoryId="processos_industriais" title="Processos Industriais" description="Emissões de processos físicos ou químicos de produção (não combustão)" icon={Cog} iconColor="text-scope1" />
+            <GenericScopeForm {...formProps} scope={1} categoryId="agropecuaria" title="Agropecuária" description="Fermentação entérica, manejo de dejetos, cultivo de arroz, solos agrícolas" icon={TreePine} iconColor="text-scope1" />
+            <GenericScopeForm {...formProps} scope={1} categoryId="mudanca_uso_solo" title="Mudança de Uso do Solo" description="Alterações no estoque de carbono do solo e biomassa" icon={Shovel} iconColor="text-scope1" />
           </TabsContent>
 
-          {/* ===== ESCOPO 2 — Energia ===== */}
           <TabsContent value="scope2" className="space-y-6">
             <div className="flex items-center gap-2 mb-2">
               <div className="h-3 w-3 rounded-full bg-scope2" />
@@ -108,13 +95,11 @@ const Index = () => {
             <ElectricityForm {...formProps} />
           </TabsContent>
 
-          {/* ===== ESCOPO 3 — Outras Indiretas ===== */}
           <TabsContent value="scope3" className="space-y-6">
             <div className="flex items-center gap-2 mb-2">
               <div className="h-3 w-3 rounded-full bg-scope3" />
               <h2 className="text-lg font-display font-bold">Escopo 3 — Outras Emissões Indiretas</h2>
             </div>
-
             <GenericScopeForm {...formProps} scope={3} categoryId="3.1" title="Cat. 1 – Bens e Serviços Comprados" description="Emissões do ciclo de vida de bens e serviços adquiridos" icon={ShoppingCart} />
             <GenericScopeForm {...formProps} scope={3} categoryId="3.2" title="Cat. 2 – Bens de Capital" description="Fabricação de bens de capital adquiridos" icon={Factory} />
             <GenericScopeForm {...formProps} scope={3} categoryId="3.3" title="Cat. 3 – Combustível e Energia (fora E1/E2)" description="Extração, produção e transporte de combustíveis" icon={Zap} />
@@ -132,31 +117,28 @@ const Index = () => {
             <GenericScopeForm {...formProps} scope={3} categoryId="3.15" title="Cat. 15 – Investimentos" description="Emissões das operações de investimentos" icon={DollarSign} />
           </TabsContent>
 
-          {/* ===== INVENTÁRIO ===== */}
           <TabsContent value="inventory">
             <InventoryTable sources={sources} />
           </TabsContent>
 
-          {/* ===== METAS & AÇÕES ===== */}
           <TabsContent value="targets" className="space-y-6">
             <ReductionTargets targets={targets} sources={sources} />
             <TargetForm
               targets={targets}
-              onAdd={t => setTargets(prev => [...prev, t])}
-              onUpdate={t => setTargets(prev => prev.map(x => x.id === t.id ? t : x))}
-              onRemove={id => setTargets(prev => prev.filter(x => x.id !== id))}
+              onAdd={addTarget}
+              onUpdate={updateTarget}
+              onRemove={removeTarget}
             />
             <ActionForm
               actions={actions}
-              onAdd={a => setActions(prev => [...prev, a])}
-              onUpdate={a => setActions(prev => prev.map(x => x.id === a.id ? a : x))}
-              onRemove={id => setActions(prev => prev.filter(x => x.id !== id))}
+              onAdd={addAction}
+              onUpdate={updateAction}
+              onRemove={removeAction}
             />
           </TabsContent>
 
-          {/* ===== ORGANIZAÇÃO ===== */}
           <TabsContent value="company">
-            <CompanyInfoForm companyInfo={companyInfo} onSave={setCompanyInfo} />
+            <CompanyInfoForm companyInfo={companyInfo} onSave={saveCompanyInfo} />
           </TabsContent>
         </Tabs>
       </main>
