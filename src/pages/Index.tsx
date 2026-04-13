@@ -7,7 +7,8 @@ import {
 import EmissionsSummary from "@/components/EmissionsSummary";
 import EmissionsChart from "@/components/EmissionsChart";
 import InventoryTable from "@/components/InventoryTable";
-import ReductionActions from "@/components/ReductionActions";
+import TargetForm from "@/components/TargetForm";
+import ActionForm from "@/components/ActionForm";
 import ReductionTargets from "@/components/ReductionTargets";
 import CompanyInfoForm from "@/components/CompanyInfoForm";
 import StationaryCombustionForm from "@/components/forms/StationaryCombustionForm";
@@ -19,8 +20,8 @@ import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package
 
 const Index = () => {
   const [sources, setSources] = useState<EmissionSource[]>(defaultEmissionSources);
-  const [actions] = useState(defaultReductionActions);
-  const [targets] = useState(defaultTargets);
+  const [actions, setActions] = useState(defaultReductionActions);
+  const [targets, setTargets] = useState(defaultTargets);
   const [companyInfo, setCompanyInfo] = useState<CompanyInfo>(defaultCompanyInfo);
 
   const handleAddSource = (source: EmissionSource) => {
@@ -139,7 +140,18 @@ const Index = () => {
           {/* ===== METAS & AÇÕES ===== */}
           <TabsContent value="targets" className="space-y-6">
             <ReductionTargets targets={targets} sources={sources} />
-            <ReductionActions actions={actions} />
+            <TargetForm
+              targets={targets}
+              onAdd={t => setTargets(prev => [...prev, t])}
+              onUpdate={t => setTargets(prev => prev.map(x => x.id === t.id ? t : x))}
+              onRemove={id => setTargets(prev => prev.filter(x => x.id !== id))}
+            />
+            <ActionForm
+              actions={actions}
+              onAdd={a => setActions(prev => [...prev, a])}
+              onUpdate={a => setActions(prev => prev.map(x => x.id === a.id ? a : x))}
+              onRemove={id => setActions(prev => prev.filter(x => x.id !== id))}
+            />
           </TabsContent>
 
           {/* ===== ORGANIZAÇÃO ===== */}
