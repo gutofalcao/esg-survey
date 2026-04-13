@@ -7,7 +7,8 @@ import {
 import EmissionsSummary from "@/components/EmissionsSummary";
 import EmissionsChart from "@/components/EmissionsChart";
 import InventoryTable from "@/components/InventoryTable";
-import ReductionActions from "@/components/ReductionActions";
+import TargetForm from "@/components/TargetForm";
+import ActionForm from "@/components/ActionForm";
 import ReductionTargets from "@/components/ReductionTargets";
 import CompanyInfoForm from "@/components/CompanyInfoForm";
 import StationaryCombustionForm from "@/components/forms/StationaryCombustionForm";
