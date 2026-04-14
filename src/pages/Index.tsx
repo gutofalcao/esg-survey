@@ -19,7 +19,7 @@ import { exportInventoryPdf } from "@/utils/exportPdf";
 const Index = () => {
   const {
     sources, actions, targets, companyInfo, loading,
-    addSource, removeSource,
+    addSource, updateSource, removeSource,
     addAction, updateAction, removeAction,
     addTarget, updateTarget, removeTarget,
     saveCompanyInfo,
