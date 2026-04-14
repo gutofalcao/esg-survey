@@ -1,0 +1,194 @@
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmissionSource, getScopeTotal, getTotalEmissions, YEARS, getVariation } from "@/data/ghgData";
+import { ProductionRecord } from "@/hooks/useProductionData";
+import { TrendingDown, TrendingUp, Minus, Activity, BarChart3 } from "lucide-react";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from "recharts";
+
+interface Props {
+  sources: EmissionSource[];
+  production: ProductionRecord[];
+}
+
+function fmt(n: number) {
+  return n.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
+}
+
+function getIntensity(emission: number, volume: number): number | null {
+  if (!volume || volume === 0) return null;
+  return emission / volume;
+}
+
+function TrendIcon({ variation }: { variation: number }) {
+  if (variation < -1) return <TrendingDown className="h-4 w-4 text-green-600" />;
+  if (variation > 1) return <TrendingUp className="h-4 w-4 text-destructive" />;
+  return <Minus className="h-4 w-4 text-muted-foreground" />;
+}
+
+export default function IntensityDashboard({ sources, production }: Props) {
+  const productionByYear = Object.fromEntries(production.map(p => [p.year, p.volume]));
+  const hasProduction = YEARS.some(yr => productionByYear[yr] && productionByYear[yr] > 0);
+
+  if (!hasProduction) {
+    return (
+      <Card className="animate-fade-in border-dashed">
+        <CardContent className="py-10 text-center space-y-2">
+          <Activity className="h-8 w-8 text-muted-foreground mx-auto" />
+          <p className="text-sm text-muted-foreground">
+            Cadastre os dados de produção na aba <strong>"Desempenho"</strong> para visualizar os indicadores de intensidade.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const latestYear = YEARS[YEARS.length - 1];
+  const prevYear = YEARS.length > 1 ? YEARS[YEARS.length - 2] : latestYear;
+
+  // Compute intensity per scope and total
+  const scopes = [1, 2, 3] as const;
+  const scopeLabels = { 1: "Escopo 1", 2: "Escopo 2", 3: "Escopo 3" };
+  const scopeColorClasses = { 1: "text-scope1", 2: "text-scope2", 3: "text-scope3" };
+
+  const intensityData = YEARS.map(yr => {
+    const vol = productionByYear[yr] || 0;
+    const total = getTotalEmissions(sources, yr);
+    const entry: Record<string, any> = {
+      year: String(yr),
+      "Produção (t)": vol,
+      "Emissão Total (tCO₂e)": total,
+      "Intensidade Total": getIntensity(total, vol),
+    };
+    scopes.forEach(s => {
+      entry[`Intensidade E${s}`] = getIntensity(getScopeTotal(sources, s, yr), vol);
+    });
+    return entry;
+  });
+
+  // Cards for latest year
+  const cards = [
+    { label: "Total", emission: getTotalEmissions(sources, latestYear), prevEmission: getTotalEmissions(sources, prevYear) },
+    ...scopes.map(s => ({
+      label: scopeLabels[s],
+      emission: getScopeTotal(sources, s, latestYear),
+      prevEmission: getScopeTotal(sources, s, prevYear),
+    })),
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.map(card => {
+          const latestVol = productionByYear[latestYear] || 0;
+          const prevVol = productionByYear[prevYear] || 0;
+          const intensityNow = getIntensity(card.emission, latestVol);
+          const intensityPrev = getIntensity(card.prevEmission, prevVol);
+
+          const absVariation = getVariation(card.emission, card.prevEmission);
+          const intVariation = intensityNow !== null && intensityPrev !== null && intensityPrev > 0
+            ? getVariation(intensityNow, intensityPrev) : null;
+
+          return (
+            <Card key={card.label} className="animate-fade-in">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">{card.label}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <div className="text-2xl font-bold font-display">
+                  {intensityNow !== null ? fmt(intensityNow) : "—"}
+                  <span className="text-xs font-normal text-muted-foreground ml-1">tCO₂e/t</span>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  {intVariation !== null && (
+                    <>
+                      <TrendIcon variation={intVariation} />
+                      <span className={intVariation < -1 ? "text-green-600" : intVariation > 1 ? "text-destructive" : "text-muted-foreground"}>
+                        {intVariation > 0 ? "+" : ""}{intVariation.toFixed(1)}% intensidade
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div className="text-xs text-muted-foreground border-t pt-2 space-y-0.5">
+                  <div>Absoluto: {fmt(card.emission)} tCO₂e ({absVariation > 0 ? "+" : ""}{absVariation.toFixed(1)}%)</div>
+                  <div>Produção: {latestVol.toLocaleString("pt-BR")} t</div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Charts */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="animate-fade-in">
+          <CardHeader>
+            <CardTitle className="font-display text-base flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-primary" />
+              Emissão Absoluta vs Produção
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Mostra como a variação de demanda/produção mascara o desempenho real de emissões
+            </p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-[300px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={intensityData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="year" tick={{ fontSize: 13 }} />
+                  <YAxis yAxisId="left" tick={{ fontSize: 11 }} tickFormatter={v => v.toLocaleString("pt-BR")} />
+                  <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11 }} tickFormatter={v => v.toLocaleString("pt-BR")} />
+                  <Tooltip
+                    formatter={(value: number, name: string) => [
+                      value?.toLocaleString("pt-BR", { maximumFractionDigits: 2 }),
+                      name,
+                    ]}
+                    contentStyle={{ borderRadius: "0.75rem", border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                  />
+                  <Legend />
+                  <Bar yAxisId="left" dataKey="Emissão Total (tCO₂e)" fill="hsl(var(--scope1))" radius={[4, 4, 0, 0]} />
+                  <Bar yAxisId="right" dataKey="Produção (t)" fill="hsl(var(--scope2))" radius={[4, 4, 0, 0]} opacity={0.6} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="animate-fade-in">
+          <CardHeader>
+            <CardTitle className="font-display text-base flex items-center gap-2">
+              <Activity className="h-4 w-4 text-primary" />
+              Intensidade de Emissões (tCO₂e/t produzida)
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              O indicador real de desempenho — independente de flutuações de demanda
+            </p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-[300px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={intensityData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="year" tick={{ fontSize: 13 }} />
+                  <YAxis tick={{ fontSize: 11 }} tickFormatter={v => v.toLocaleString("pt-BR", { maximumFractionDigits: 4 })} />
+                  <Tooltip
+                    formatter={(value: number, name: string) => [
+                      value?.toLocaleString("pt-BR", { maximumFractionDigits: 4 }),
+                      name,
+                    ]}
+                    contentStyle={{ borderRadius: "0.75rem", border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                  />
+                  <Legend />
+                  <Line type="monotone" dataKey="Intensidade Total" stroke="hsl(var(--primary))" strokeWidth={2.5} dot={{ r: 4 }} />
+                  <Line type="monotone" dataKey="Intensidade E1" stroke="hsl(var(--scope1))" strokeWidth={1.5} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="Intensidade E2" stroke="hsl(var(--scope2))" strokeWidth={1.5} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="Intensidade E3" stroke="hsl(var(--scope3))" strokeWidth={1.5} dot={{ r: 3 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
