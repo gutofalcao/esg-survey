@@ -110,6 +110,36 @@ export type Database = {
         }
         Relationships: []
       }
+      production_data: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          unit: string
+          updated_at: string
+          volume: number
+          year: number
+        }
+        Insert: {
+          created_at?: string
+          description?: string
+          id?: string
+          unit?: string
+          updated_at?: string
+          volume?: number
+          year: number
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          unit?: string
+          updated_at?: string
+          volume?: number
+          year?: number
+        }
+        Relationships: []
+      }
       reduction_actions: {
         Row: {
           category_id: string

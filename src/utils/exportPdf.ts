@@ -7,11 +7,18 @@ import {
   CONSOLIDATION_LABELS, YEARS, SCOPE_LABELS,
 } from "@/data/ghgData";
 
+interface ProductionRecord {
+  year: number;
+  volume: number;
+  unit: string;
+}
+
 interface ExportData {
   sources: EmissionSource[];
   actions: ReductionAction[];
   targets: ReductionTarget[];
   companyInfo: CompanyInfo;
+  production?: ProductionRecord[];
 }
 
 const GREEN = [22, 101, 52] as const;   // primary brand
@@ -47,7 +54,7 @@ function checkPage(doc: jsPDF, y: number, needed = 30): number {
 }
 
 export function exportInventoryPdf(data: ExportData) {
-  const { sources, actions, targets, companyInfo } = data;
+  const { sources, actions, targets, companyInfo, production = [] } = data;
   const doc = new jsPDF("p", "mm", "a4");
   const pageWidth = 210;
 
@@ -385,6 +392,182 @@ export function exportInventoryPdf(data: ExportData) {
     doc.setTextColor(...DARK);
     doc.text(String(yr), px, lineChartY + lineChartH + 5, { align: "center" });
   });
+
+  // ===== INTENSITY ANALYSIS PAGE =====
+  const productionByYear = Object.fromEntries(production.map(p => [p.year, p.volume]));
+  const hasProduction = years.some(yr => productionByYear[yr] && productionByYear[yr] > 0);
+
+  if (hasProduction) {
+    doc.addPage();
+    y = 20;
+    y = addHeader(doc, "Analise de Intensidade (tCO2e / t produzida)", y);
+
+    doc.setFontSize(8);
+    doc.setTextColor(...GRAY);
+    doc.setFont("helvetica", "italic");
+    doc.text("Indicadores de intensidade permitem avaliar o desempenho real de emissoes, desacoplando variacoes de demanda/producao.", 14, y);
+    y += 6;
+
+    // Intensity table
+    const intHead = [["Indicador", ...years.map(String), "Variacao (%)"]];
+    const intBody: (string | number)[][] = [];
+
+    // Production row
+    const prodRow: (string | number)[] = ["Producao (t)"];
+    years.forEach(yr => prodRow.push(fmt(productionByYear[yr] || 0)));
+    prodRow.push("-");
+    intBody.push(prodRow);
+
+    // Intensity rows per scope + total
+    const intItems = [
+      { label: "Total", getter: (yr: number) => getTotalEmissions(sources, yr) },
+      { label: "Escopo 1", getter: (yr: number) => getScopeTotal(sources, 1, yr) },
+      { label: "Escopo 2", getter: (yr: number) => getScopeTotal(sources, 2, yr) },
+      { label: "Escopo 3", getter: (yr: number) => getScopeTotal(sources, 3, yr) },
+    ];
+
+    intItems.forEach(item => {
+      const row: (string | number)[] = [`Intensidade ${item.label}`];
+      let lastVal: number | null = null;
+      let prevVal: number | null = null;
+      years.forEach((yr, i) => {
+        const vol = productionByYear[yr] || 0;
+        const emission = item.getter(yr);
+        const intensity = vol > 0 ? emission / vol : 0;
+        row.push(vol > 0 ? intensity.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) : "-");
+        if (i === years.length - 1) lastVal = vol > 0 ? intensity : null;
+        if (i === years.length - 2) prevVal = vol > 0 ? intensity : null;
+      });
+      if (lastVal !== null && prevVal !== null && prevVal > 0) {
+        const variation = ((lastVal - prevVal) / prevVal) * 100;
+        row.push(`${variation > 0 ? "+" : ""}${variation.toFixed(1)}%`);
+      } else {
+        row.push("-");
+      }
+      intBody.push(row);
+    });
+
+    autoTable(doc, {
+      startY: y,
+      head: intHead,
+      body: intBody,
+      theme: "grid",
+      styles: { fontSize: 8, cellPadding: 2, halign: "center" },
+      headStyles: { fillColor: GREEN as any, textColor: [255, 255, 255] },
+      columnStyles: { 0: { halign: "left", fontStyle: "bold" } },
+      margin: { left: 14, right: 14 },
+      didParseCell: (data) => {
+        if (data.row.index === 0 && data.section === "body") {
+          data.cell.styles.fillColor = [240, 240, 240];
+          data.cell.styles.fontStyle = "italic";
+        }
+      },
+    });
+
+    y = (doc as any).lastAutoTable.finalY + 8;
+
+    // Intensity line chart in PDF
+    const intChartY = y + 5;
+    const intChartH = 60;
+    const intChartW = 160;
+    const intChartX = 25;
+
+    y = addHeader(doc, "Tendencia de Intensidade por Escopo", y);
+
+    const intValues = years.map(yr => {
+      const vol = productionByYear[yr] || 0;
+      return {
+        year: yr,
+        total: vol > 0 ? getTotalEmissions(sources, yr) / vol : 0,
+        s1: vol > 0 ? getScopeTotal(sources, 1, yr) / vol : 0,
+        s2: vol > 0 ? getScopeTotal(sources, 2, yr) / vol : 0,
+        s3: vol > 0 ? getScopeTotal(sources, 3, yr) / vol : 0,
+      };
+    });
+    const maxInt = Math.max(...intValues.flatMap(d => [d.total, d.s1, d.s2, d.s3]), 0.001);
+
+    // Axes
+    doc.setDrawColor(180, 180, 180);
+    doc.setLineWidth(0.3);
+    doc.line(intChartX, intChartY, intChartX, intChartY + intChartH);
+    doc.line(intChartX, intChartY + intChartH, intChartX + intChartW, intChartY + intChartH);
+
+    // Y labels
+    for (let i = 0; i <= 4; i++) {
+      const val = (maxInt / 4) * (4 - i);
+      const tickY = intChartY + (intChartH / 4) * i;
+      doc.setFontSize(6);
+      doc.setTextColor(...GRAY);
+      doc.text(val.toFixed(4), intChartX - 2, tickY + 1, { align: "right" });
+      doc.setDrawColor(235, 235, 235);
+      doc.line(intChartX, tickY, intChartX + intChartW, tickY);
+    }
+
+    // Draw lines: Total (green), S1 (red), S2 (blue), S3 (amber)
+    const intLines: { key: "total" | "s1" | "s2" | "s3"; color: readonly [number, number, number] }[] = [
+      { key: "total", color: GREEN },
+      { key: "s1", color: SCOPE_COLORS[1] },
+      { key: "s2", color: SCOPE_COLORS[2] },
+      { key: "s3", color: SCOPE_COLORS[3] },
+    ];
+
+    intLines.forEach(({ key, color }) => {
+      doc.setDrawColor(...color);
+      doc.setLineWidth(key === "total" ? 1.2 : 0.7);
+      const pts = intValues.map((d, i) => ({
+        x: intChartX + 8 + i * ((intChartW - 16) / (years.length - 1 || 1)),
+        y: intChartY + intChartH - (d[key] / maxInt) * intChartH,
+        v: d[key],
+      }));
+      for (let i = 1; i < pts.length; i++) {
+        doc.line(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+      }
+      doc.setFillColor(...color);
+      pts.forEach(p => {
+        doc.circle(p.x, p.y, 1, "F");
+        doc.setFontSize(5);
+        doc.setTextColor(...color);
+        doc.text(p.v.toFixed(4), p.x, p.y - 2.5, { align: "center" });
+      });
+    });
+
+    // X labels
+    years.forEach((yr, i) => {
+      const px = intChartX + 8 + i * ((intChartW - 16) / (years.length - 1 || 1));
+      doc.setFontSize(7);
+      doc.setTextColor(...DARK);
+      doc.text(String(yr), px, intChartY + intChartH + 5, { align: "center" });
+    });
+
+    // Legend
+    const intLegendY = intChartY + intChartH + 12;
+    const intLegendItems: { label: string; color: readonly [number, number, number] }[] = [
+      { label: "Total", color: GREEN },
+      { label: "Escopo 1", color: SCOPE_COLORS[1] },
+      { label: "Escopo 2", color: SCOPE_COLORS[2] },
+      { label: "Escopo 3", color: SCOPE_COLORS[3] },
+    ];
+    intLegendItems.forEach((item, i) => {
+      const lx = 25 + i * 42;
+      doc.setFillColor(...item.color);
+      doc.rect(lx, intLegendY - 2, 4, 2.5, "F");
+      doc.setFontSize(6.5);
+      doc.setTextColor(...DARK);
+      doc.setFont("helvetica", "normal");
+      doc.text(item.label, lx + 6, intLegendY);
+    });
+
+    y = intLegendY + 10;
+
+    // Explanatory note
+    y = checkPage(doc, y, 15);
+    doc.setFontSize(7);
+    doc.setTextColor(...GRAY);
+    doc.setFont("helvetica", "italic");
+    const note = "NOTA: A intensidade de emissoes (tCO2e/t produzida) permite avaliar o desempenho ambiental independente de flutuacoes de demanda. Uma reducao na intensidade indica melhoria real na eficiencia, mesmo que as emissoes absolutas aumentem em funcao de maior producao.";
+    const noteLines = doc.splitTextToSize(note, 178);
+    doc.text(noteLines, 14, y);
+  }
 
   // ===== DETAILED INVENTORY PER SCOPE =====
   for (const scope of [1, 2, 3] as const) {
