@@ -1,10 +1,17 @@
+import { useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { EmissionSource, YEARS, getVariation, getCategoryLabel } from "@/data/ghgData";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { EmissionSource, YEARS, getVariation, getCategoryLabel, calculateEmission, type GHGGas } from "@/data/ghgData";
+import { Pencil, Check, X, Trash2 } from "lucide-react";
+import { toast } from "@/hooks/use-toast";
 
 interface Props {
   sources: EmissionSource[];
+  onUpdateSource?: (source: EmissionSource) => Promise<void>;
+  onRemoveSource?: (id: string) => Promise<void>;
 }
 
 const scopeBadgeClass: Record<number, string> = {
@@ -13,19 +20,97 @@ const scopeBadgeClass: Record<number, string> = {
   3: "bg-scope3/15 text-scope3 border-scope3/30",
 };
 
-export default function InventoryTable({ sources }: Props) {
+interface EditState {
+  id: string;
+  source: string;
+  gas: string;
+  emissionFactor: number;
+  years: Record<number, { activityData: number; emission: number }>;
+}
+
+export default function InventoryTable({ sources, onUpdateSource, onRemoveSource }: Props) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editState, setEditState] = useState<EditState | null>(null);
+
+  const startEdit = useCallback((item: EmissionSource) => {
+    setEditingId(item.id);
+    setEditState({
+      id: item.id,
+      source: item.source,
+      gas: item.gas,
+      emissionFactor: item.emissionFactor,
+      years: JSON.parse(JSON.stringify(item.years)),
+    });
+  }, []);
+
+  const cancelEdit = useCallback(() => {
+    setEditingId(null);
+    setEditState(null);
+  }, []);
+
+  const saveEdit = useCallback(async () => {
+    if (!editState || !onUpdateSource) return;
+    const original = sources.find(s => s.id === editState.id);
+    if (!original) return;
+
+    // Recalculate emissions based on updated activity data & factor
+    const updatedYears: Record<number, { activityData: number; emission: number }> = {};
+    for (const [yearStr, data] of Object.entries(editState.years)) {
+      const year = Number(yearStr);
+      updatedYears[year] = {
+        activityData: data.activityData,
+        emission: calculateEmission(data.activityData, editState.emissionFactor, original.gwp),
+      };
+    }
+
+    await onUpdateSource({
+      ...original,
+      source: editState.source,
+      gas: editState.gas as GHGGas,
+      emissionFactor: editState.emissionFactor,
+      years: updatedYears,
+    });
+    toast({ title: "Fonte atualizada com sucesso" });
+    cancelEdit();
+  }, [editState, sources, onUpdateSource, cancelEdit]);
+
+  const handleRemove = useCallback(async (id: string) => {
+    if (!onRemoveSource) return;
+    await onRemoveSource(id);
+    toast({ title: "Fonte removida" });
+  }, [onRemoveSource]);
+
+  const updateActivityData = (year: number, value: number) => {
+    if (!editState) return;
+    setEditState(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        years: {
+          ...prev.years,
+          [year]: { ...prev.years[year], activityData: value },
+        },
+      };
+    });
+  };
+
   const grouped = [1, 2, 3].map(scope => ({
     scope,
     items: sources.filter(s => s.scope === scope && !s.isBiomass),
   }));
 
   const biomass = sources.filter(s => s.isBiomass);
+  const editable = !!onUpdateSource;
 
   return (
     <Card className="animate-fade-in" style={{ animationDelay: "300ms" }}>
       <CardHeader>
         <CardTitle className="font-display">Inventário de Emissões GEE — Protocolo GHG</CardTitle>
-        <p className="text-xs text-muted-foreground">Fórmula: Emissão = Dado de Atividade × Fator de Emissão × GWP</p>
+        <p className="text-xs text-muted-foreground">
+          {editable
+            ? "Clique no ícone de lápis para editar uma fonte inline. Os valores de emissão são recalculados automaticamente."
+            : "Fórmula: Emissão = Dado de Atividade × Fator de Emissão × GWP"}
+        </p>
       </CardHeader>
       <CardContent className="overflow-x-auto">
         <Table>
@@ -35,21 +120,25 @@ export default function InventoryTable({ sources }: Props) {
               <TableHead>Categoria</TableHead>
               <TableHead>Fonte</TableHead>
               <TableHead>Gás</TableHead>
+              <TableHead className="text-right">Fator Emissão</TableHead>
               {YEARS.map(y => (
-                <TableHead key={y} className="text-right">{y} (tCO₂e)</TableHead>
+                <TableHead key={y} className="text-right">{y}<br /><span className="text-[10px] text-muted-foreground">Atividade → tCO₂e</span></TableHead>
               ))}
               <TableHead className="text-right">Variação</TableHead>
+              {editable && <TableHead className="text-center w-20">Ações</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {grouped.map(group => (
+            {grouped.map(group =>
               group.items.map((item, idx) => {
+                const isEditing = editingId === item.id;
                 const variation = getVariation(
                   item.years[YEARS[2]]?.emission || 0,
                   item.years[YEARS[0]]?.emission || 0
                 );
+
                 return (
-                  <TableRow key={item.id}>
+                  <TableRow key={item.id} className={isEditing ? "bg-accent/30" : ""}>
                     {idx === 0 && (
                       <TableCell rowSpan={group.items.length} className="align-top font-medium">
                         <Badge variant="outline" className={scopeBadgeClass[group.scope]}>
@@ -58,24 +147,113 @@ export default function InventoryTable({ sources }: Props) {
                       </TableCell>
                     )}
                     <TableCell className="text-sm">{getCategoryLabel(item.scope, item.categoryId)}</TableCell>
-                    <TableCell className="text-sm">{item.source}</TableCell>
-                    <TableCell className="text-xs font-mono">{item.gas}</TableCell>
-                    {YEARS.map(y => (
-                      <TableCell key={y} className="text-right tabular-nums">
-                        {(item.years[y]?.emission || 0).toLocaleString("pt-BR")}
-                      </TableCell>
-                    ))}
+
+                    {/* Source name */}
+                    <TableCell className="text-sm">
+                      {isEditing ? (
+                        <Input
+                          value={editState?.source || ""}
+                          onChange={e => setEditState(prev => prev ? { ...prev, source: e.target.value } : prev)}
+                          className="h-7 text-sm w-32"
+                        />
+                      ) : item.source}
+                    </TableCell>
+
+                    {/* Gas */}
+                    <TableCell className="text-xs font-mono">
+                      {isEditing ? (
+                        <Input
+                          value={editState?.gas || ""}
+                          onChange={e => setEditState(prev => prev ? { ...prev, gas: e.target.value } : prev)}
+                          className="h-7 text-xs w-16 font-mono"
+                        />
+                      ) : item.gas}
+                    </TableCell>
+
+                    {/* Emission Factor */}
+                    <TableCell className="text-right text-xs">
+                      {isEditing ? (
+                        <Input
+                          type="number"
+                          step="any"
+                          value={editState?.emissionFactor ?? 0}
+                          onChange={e => setEditState(prev => prev ? { ...prev, emissionFactor: parseFloat(e.target.value) || 0 } : prev)}
+                          className="h-7 text-xs w-20 text-right"
+                        />
+                      ) : (
+                        <span>{item.emissionFactor}</span>
+                      )}
+                    </TableCell>
+
+                    {/* Year columns: activity data → emission */}
+                    {YEARS.map(y => {
+                      const yearData = isEditing ? editState?.years[y] : item.years[y];
+                      const actData = yearData?.activityData || 0;
+                      const emission = isEditing
+                        ? calculateEmission(actData, editState?.emissionFactor || 0, item.gwp)
+                        : (yearData?.emission || 0);
+
+                      return (
+                        <TableCell key={y} className="text-right">
+                          {isEditing ? (
+                            <div className="flex flex-col items-end gap-0.5">
+                              <Input
+                                type="number"
+                                step="any"
+                                value={actData}
+                                onChange={e => updateActivityData(y, parseFloat(e.target.value) || 0)}
+                                className="h-7 text-xs w-24 text-right"
+                              />
+                              <span className="text-[10px] text-muted-foreground tabular-nums">
+                                = {emission.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col items-end">
+                              <span className="text-[10px] text-muted-foreground tabular-nums">{actData.toLocaleString("pt-BR")} {item.inputUnit}</span>
+                              <span className="tabular-nums font-medium">{(yearData?.emission || 0).toLocaleString("pt-BR")}</span>
+                            </div>
+                          )}
+                        </TableCell>
+                      );
+                    })}
+
                     <TableCell className={`text-right text-sm font-medium ${variation < 0 ? "text-primary" : variation > 0 ? "text-destructive" : ""}`}>
                       {variation < 0 ? "↓" : variation > 0 ? "↑" : "–"} {Math.abs(variation).toFixed(1)}%
                     </TableCell>
+
+                    {editable && (
+                      <TableCell className="text-center">
+                        {isEditing ? (
+                          <div className="flex items-center gap-1 justify-center">
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" onClick={saveEdit}>
+                              <Check className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" onClick={cancelEdit}>
+                              <X className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1 justify-center">
+                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(item)}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive/70 hover:text-destructive" onClick={() => handleRemove(item.id)}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        )}
+                      </TableCell>
+                    )}
                   </TableRow>
                 );
               })
-            ))}
+            )}
+
             {biomass.length > 0 && (
               <>
                 <TableRow>
-                  <TableCell colSpan={4 + YEARS.length + 1} className="bg-muted/50 font-display font-semibold text-sm">
+                  <TableCell colSpan={5 + YEARS.length + 1 + (editable ? 1 : 0)} className="bg-muted/50 font-display font-semibold text-sm">
                     Emissões de CO₂ Biogênico (fora do total)
                   </TableCell>
                 </TableRow>
@@ -92,6 +270,7 @@ export default function InventoryTable({ sources }: Props) {
                       <TableCell className="text-sm">{getCategoryLabel(item.scope, item.categoryId)}</TableCell>
                       <TableCell className="text-sm">{item.source}</TableCell>
                       <TableCell className="text-xs font-mono">{item.gas}</TableCell>
+                      <TableCell className="text-right text-xs">{item.emissionFactor}</TableCell>
                       {YEARS.map(y => (
                         <TableCell key={y} className="text-right tabular-nums">
                           {(item.years[y]?.emission || 0).toLocaleString("pt-BR")}
@@ -100,6 +279,7 @@ export default function InventoryTable({ sources }: Props) {
                       <TableCell className="text-right text-sm">
                         {variation < 0 ? "↓" : variation > 0 ? "↑" : "–"} {Math.abs(variation).toFixed(1)}%
                       </TableCell>
+                      {editable && <TableCell />}
                     </TableRow>
                   );
                 })}

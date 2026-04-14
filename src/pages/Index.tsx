@@ -19,7 +19,7 @@ import { exportInventoryPdf } from "@/utils/exportPdf";
 const Index = () => {
   const {
     sources, actions, targets, companyInfo, loading,
-    addSource, removeSource,
+    addSource, updateSource, removeSource,
     addAction, updateAction, removeAction,
     addTarget, updateTarget, removeTarget,
     saveCompanyInfo,
@@ -131,7 +131,7 @@ const Index = () => {
           </TabsContent>
 
           <TabsContent value="inventory">
-            <InventoryTable sources={sources} />
+            <InventoryTable sources={sources} onUpdateSource={updateSource} onRemoveSource={removeSource} />
           </TabsContent>
 
           <TabsContent value="targets" className="space-y-6">
