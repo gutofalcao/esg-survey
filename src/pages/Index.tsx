@@ -131,7 +131,7 @@ const Index = () => {
           </TabsContent>
 
           <TabsContent value="inventory">
-            <InventoryTable sources={sources} />
+            <InventoryTable sources={sources} onUpdateSource={updateSource} onRemoveSource={removeSource} />
           </TabsContent>
 
           <TabsContent value="targets" className="space-y-6">
