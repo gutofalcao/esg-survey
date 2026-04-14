@@ -221,6 +221,45 @@ export type Database = {
         }
         Relationships: []
       }
+      verification_certificates: {
+        Row: {
+          certificate_type: string
+          created_at: string
+          expiry_date: string | null
+          file_name: string
+          file_path: string
+          id: string
+          issue_date: string | null
+          issuing_body: string
+          notes: string
+          updated_at: string
+        }
+        Insert: {
+          certificate_type?: string
+          created_at?: string
+          expiry_date?: string | null
+          file_name: string
+          file_path: string
+          id?: string
+          issue_date?: string | null
+          issuing_body?: string
+          notes?: string
+          updated_at?: string
+        }
+        Update: {
+          certificate_type?: string
+          created_at?: string
+          expiry_date?: string | null
+          file_name?: string
+          file_path?: string
+          id?: string
+          issue_date?: string | null
+          issuing_body?: string
+          notes?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
