@@ -257,7 +257,7 @@ export function useInventoryData() {
 
   return {
     sources, actions, targets, companyInfo, loading,
-    addSource, removeSource,
+    addSource, updateSource, removeSource,
     addAction, updateAction, removeAction,
     addTarget, updateTarget, removeTarget,
     saveCompanyInfo,
