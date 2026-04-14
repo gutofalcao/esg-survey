@@ -504,11 +504,11 @@ export function exportInventoryPdf(data: ExportData) {
     }
 
     // Draw lines: Total (green), S1 (red), S2 (blue), S3 (amber)
-    const intLines = [
-      { key: "total" as const, color: GREEN },
-      { key: "s1" as const, color: SCOPE_COLORS[1] },
-      { key: "s2" as const, color: SCOPE_COLORS[2] },
-      { key: "s3" as const, color: SCOPE_COLORS[3] },
+    const intLines: { key: "total" | "s1" | "s2" | "s3"; color: readonly [number, number, number] }[] = [
+      { key: "total", color: GREEN },
+      { key: "s1", color: SCOPE_COLORS[1] },
+      { key: "s2", color: SCOPE_COLORS[2] },
+      { key: "s3", color: SCOPE_COLORS[3] },
     ];
 
     intLines.forEach(({ key, color }) => {
@@ -541,7 +541,7 @@ export function exportInventoryPdf(data: ExportData) {
 
     // Legend
     const intLegendY = intChartY + intChartH + 12;
-    const intLegendItems = [
+    const intLegendItems: { label: string; color: readonly [number, number, number] }[] = [
       { label: "Total", color: GREEN },
       { label: "Escopo 1", color: SCOPE_COLORS[1] },
       { label: "Escopo 2", color: SCOPE_COLORS[2] },
