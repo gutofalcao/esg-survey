@@ -112,7 +112,11 @@ export function exportInventoryPdf(data: ExportData) {
 
   const years = companyInfo.inventoryYears.length ? companyInfo.inventoryYears : [...YEARS];
   const latestYear = years[years.length - 1];
-  const prevYear = years.length > 1 ? years[years.length - 2] : latestYear;
+  const _prevYear = years.length > 1 ? years[years.length - 2] : latestYear;
+
+  // Production data for intensity calculations (needed early for EcoVadis section)
+  const productionByYear = Object.fromEntries(production.map(p => [p.year, p.volume]));
+  const hasProduction = years.some(yr => productionByYear[yr] && productionByYear[yr] > 0);
 
   // Summary table
   const summaryHead = [["Escopo", ...years.map(String), "Variacao (%)"]];
