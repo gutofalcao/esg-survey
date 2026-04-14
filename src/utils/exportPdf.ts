@@ -217,9 +217,9 @@ export function exportInventoryPdf(data: ExportData) {
     const h2 = (d.s2 / maxTotal) * chartH;
     const h3 = (d.s3 / maxTotal) * chartH;
 
-    // Scope 3 (bottom)
+    // Scope 3 (bottom of stack)
     doc.setFillColor(...SCOPE_COLORS[3]);
-    doc.rect(bx, chartY + chartH - h3 - h2 - h1 + (chartH - (h1 + h2 + h3)), barWidth, h3, "F");
+    doc.rect(bx, chartY + chartH - h3 - h2 - h1, barWidth, h3, "F");
 
     // Scope 2 (middle)
     doc.setFillColor(...SCOPE_COLORS[2]);
