@@ -531,8 +531,6 @@ export function exportInventoryPdf(data: ExportData) {
   });
 
   // ===== INTENSITY ANALYSIS PAGE =====
-  const productionByYear = Object.fromEntries(production.map(p => [p.year, p.volume]));
-  const hasProduction = years.some(yr => productionByYear[yr] && productionByYear[yr] > 0);
 
   if (hasProduction) {
     doc.addPage();
