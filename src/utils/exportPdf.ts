@@ -171,6 +171,221 @@ export function exportInventoryPdf(data: ExportData) {
   doc.setFont("helvetica", "italic");
   doc.text("Valores em tCO2e (toneladas de CO2 equivalente). CO2 biogenico reportado separadamente conforme GHG Protocol.", 14, y);
 
+  // ===== CHARTS PAGE =====
+  doc.addPage();
+  y = 20;
+  y = addHeader(doc, "Evolucao das Emissoes por Escopo", y);
+
+  // --- Stacked Bar Chart ---
+  const chartX = 20;
+  const chartY = y + 5;
+  const chartW = 110;
+  const chartH = 80;
+  const scopeData = years.map(yr => ({
+    year: yr,
+    s1: getScopeTotal(sources, 1, yr),
+    s2: getScopeTotal(sources, 2, yr),
+    s3: getScopeTotal(sources, 3, yr),
+  }));
+  const maxTotal = Math.max(...scopeData.map(d => d.s1 + d.s2 + d.s3), 1);
+  const barWidth = Math.min(20, (chartW - 20) / years.length - 4);
+
+  // Y-axis
+  doc.setDrawColor(180, 180, 180);
+  doc.setLineWidth(0.3);
+  doc.line(chartX, chartY, chartX, chartY + chartH);
+  doc.line(chartX, chartY + chartH, chartX + chartW, chartY + chartH);
+
+  // Y-axis labels
+  doc.setFontSize(6);
+  doc.setTextColor(...GRAY);
+  doc.setFont("helvetica", "normal");
+  for (let i = 0; i <= 4; i++) {
+    const val = (maxTotal / 4) * (4 - i);
+    const tickY = chartY + (chartH / 4) * i;
+    doc.text(fmt(Math.round(val)), chartX - 2, tickY + 1, { align: "right" });
+    doc.setDrawColor(230, 230, 230);
+    doc.line(chartX, tickY, chartX + chartW, tickY);
+  }
+
+  // Bars
+  const barSpacing = (chartW - 10) / years.length;
+  scopeData.forEach((d, i) => {
+    const bx = chartX + 8 + i * barSpacing;
+    const total = d.s1 + d.s2 + d.s3;
+    const h1 = (d.s1 / maxTotal) * chartH;
+    const h2 = (d.s2 / maxTotal) * chartH;
+    const h3 = (d.s3 / maxTotal) * chartH;
+
+    // Scope 3 (bottom)
+    doc.setFillColor(...SCOPE_COLORS[3]);
+    doc.rect(bx, chartY + chartH - h3 - h2 - h1 + (chartH - (h1 + h2 + h3)), barWidth, h3, "F");
+
+    // Scope 2 (middle)
+    doc.setFillColor(...SCOPE_COLORS[2]);
+    doc.rect(bx, chartY + chartH - h2 - h1, barWidth, h2, "F");
+
+    // Scope 1 (top portion, drawn at bottom of stack visually)
+    doc.setFillColor(...SCOPE_COLORS[1]);
+    doc.rect(bx, chartY + chartH - h1, barWidth, h1, "F");
+
+    // Year label
+    doc.setFontSize(7);
+    doc.setTextColor(...DARK);
+    doc.text(String(d.year), bx + barWidth / 2, chartY + chartH + 5, { align: "center" });
+
+    // Value on top
+    doc.setFontSize(5.5);
+    doc.setTextColor(...GRAY);
+    doc.text(fmt(Math.round(total)), bx + barWidth / 2, chartY + chartH - h1 - h2 - h3 - 1.5, { align: "center" });
+  });
+
+  // Chart title
+  doc.setFontSize(9);
+  doc.setTextColor(...DARK);
+  doc.setFont("helvetica", "bold");
+  doc.text("Emissoes por Ano (tCO2e)", chartX + chartW / 2, chartY - 3, { align: "center" });
+
+  // --- Pie Chart (right side) ---
+  const pieX = 155;
+  const pieY = chartY + chartH / 2;
+  const pieR = 28;
+  const latestData = [
+    { label: "Escopo 1", value: getScopeTotal(sources, 1, latestYear), color: SCOPE_COLORS[1] },
+    { label: "Escopo 2", value: getScopeTotal(sources, 2, latestYear), color: SCOPE_COLORS[2] },
+    { label: "Escopo 3", value: getScopeTotal(sources, 3, latestYear), color: SCOPE_COLORS[3] },
+  ].filter(d => d.value > 0);
+  const pieTotal = latestData.reduce((s, d) => s + d.value, 0);
+
+  let startAngle = -Math.PI / 2;
+  latestData.forEach(d => {
+    const sliceAngle = (d.value / pieTotal) * 2 * Math.PI;
+    const endAngle = startAngle + sliceAngle;
+
+    // Draw filled arc using small line segments
+    doc.setFillColor(...d.color);
+    const points: [number, number][] = [[pieX, pieY]];
+    const steps = Math.max(20, Math.ceil(sliceAngle * 30));
+    for (let s = 0; s <= steps; s++) {
+      const a = startAngle + (sliceAngle * s) / steps;
+      points.push([pieX + Math.cos(a) * pieR, pieY + Math.sin(a) * pieR]);
+    }
+
+    // Draw as filled polygon
+    doc.setDrawColor(...d.color);
+    doc.setLineWidth(0.1);
+    // Use triangle fan approach
+    for (let s = 1; s < points.length - 1; s++) {
+      const triangle = [points[0], points[s], points[s + 1]];
+      // Fill triangle manually using lines approach
+      doc.triangle(
+        triangle[0][0], triangle[0][1],
+        triangle[1][0], triangle[1][1],
+        triangle[2][0], triangle[2][1],
+        "F"
+      );
+    }
+
+    // Label
+    const midAngle = startAngle + sliceAngle / 2;
+    const labelR = pieR + 8;
+    const lx = pieX + Math.cos(midAngle) * labelR;
+    const ly = pieY + Math.sin(midAngle) * labelR;
+    doc.setFontSize(6);
+    doc.setTextColor(...d.color);
+    doc.setFont("helvetica", "bold");
+    const pct = ((d.value / pieTotal) * 100).toFixed(0);
+    doc.text(`${d.label}: ${pct}%`, lx, ly, { align: "center" });
+
+    startAngle = endAngle;
+  });
+
+  // Pie title
+  doc.setFontSize(9);
+  doc.setTextColor(...DARK);
+  doc.setFont("helvetica", "bold");
+  doc.text(`Distribuicao (${latestYear})`, pieX, chartY - 3, { align: "center" });
+
+  // Legend
+  const legendY = chartY + chartH + 12;
+  const legendItems = [
+    { label: "Escopo 1 - Emissoes Diretas", color: SCOPE_COLORS[1] },
+    { label: "Escopo 2 - Energia Eletrica", color: SCOPE_COLORS[2] },
+    { label: "Escopo 3 - Outras Indiretas", color: SCOPE_COLORS[3] },
+  ];
+  legendItems.forEach((item, i) => {
+    const lx = 20 + i * 62;
+    doc.setFillColor(...item.color);
+    doc.rect(lx, legendY - 2.5, 4, 3, "F");
+    doc.setFontSize(6.5);
+    doc.setTextColor(...DARK);
+    doc.setFont("helvetica", "normal");
+    doc.text(item.label, lx + 6, legendY);
+  });
+
+  // --- Line chart: Trend per scope ---
+  const lineChartY = legendY + 15;
+  const lineChartH = 60;
+  const lineChartW = chartW;
+  const lineChartX = chartX;
+
+  y = addHeader(doc, "Tendencia de Emissoes por Escopo", lineChartY - 5);
+
+  // Axes
+  const maxScope = Math.max(
+    ...years.flatMap(yr => [1, 2, 3].map(s => getScopeTotal(sources, s as 1 | 2 | 3, yr))),
+    1
+  );
+
+  doc.setDrawColor(180, 180, 180);
+  doc.setLineWidth(0.3);
+  doc.line(lineChartX, lineChartY, lineChartX, lineChartY + lineChartH);
+  doc.line(lineChartX, lineChartY + lineChartH, lineChartX + lineChartW, lineChartY + lineChartH);
+
+  // Y labels
+  for (let i = 0; i <= 4; i++) {
+    const val = (maxScope / 4) * (4 - i);
+    const tickY = lineChartY + (lineChartH / 4) * i;
+    doc.setFontSize(6);
+    doc.setTextColor(...GRAY);
+    doc.text(fmt(Math.round(val)), lineChartX - 2, tickY + 1, { align: "right" });
+    doc.setDrawColor(235, 235, 235);
+    doc.line(lineChartX, tickY, lineChartX + lineChartW, tickY);
+  }
+
+  // Draw lines for each scope
+  for (const scope of [1, 2, 3] as const) {
+    doc.setDrawColor(...SCOPE_COLORS[scope]);
+    doc.setLineWidth(0.8);
+    const pts = years.map((yr, i) => {
+      const v = getScopeTotal(sources, scope, yr);
+      const px = lineChartX + 8 + i * ((lineChartW - 16) / (years.length - 1 || 1));
+      const py = lineChartY + lineChartH - (v / maxScope) * lineChartH;
+      return { x: px, y: py, v };
+    });
+
+    for (let i = 1; i < pts.length; i++) {
+      doc.line(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+    }
+
+    // Data points
+    doc.setFillColor(...SCOPE_COLORS[scope]);
+    pts.forEach(p => {
+      doc.circle(p.x, p.y, 1.2, "F");
+      doc.setFontSize(5.5);
+      doc.setTextColor(...SCOPE_COLORS[scope]);
+      doc.text(fmt(Math.round(p.v)), p.x, p.y - 3, { align: "center" });
+    });
+  }
+
+  // X labels
+  years.forEach((yr, i) => {
+    const px = lineChartX + 8 + i * ((lineChartW - 16) / (years.length - 1 || 1));
+    doc.setFontSize(7);
+    doc.setTextColor(...DARK);
+    doc.text(String(yr), px, lineChartY + lineChartH + 5, { align: "center" });
+  });
+
   // ===== DETAILED INVENTORY PER SCOPE =====
   for (const scope of [1, 2, 3] as const) {
     doc.addPage();
