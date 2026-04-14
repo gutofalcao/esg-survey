@@ -152,6 +152,17 @@ const Index = () => {
             <IntensityDashboard sources={sources} production={production} />
           </TabsContent>
 
+          <TabsContent value="ecovadis" className="space-y-6">
+            <EcoVadisSummary
+              sources={sources}
+              actions={actions}
+              targets={targets}
+              inventoryYears={companyInfo.inventoryYears}
+              baseYear={companyInfo.baseYear}
+              production={production}
+            />
+          </TabsContent>
+
           <TabsContent value="targets" className="space-y-6">
             <ReductionTargets targets={targets} sources={sources} />
             <TargetForm
