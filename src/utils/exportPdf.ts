@@ -54,7 +54,7 @@ function checkPage(doc: jsPDF, y: number, needed = 30): number {
 }
 
 export function exportInventoryPdf(data: ExportData) {
-  const { sources, actions, targets, companyInfo } = data;
+  const { sources, actions, targets, companyInfo, production = [] } = data;
   const doc = new jsPDF("p", "mm", "a4");
   const pageWidth = 210;
 
