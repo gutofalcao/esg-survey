@@ -19,7 +19,7 @@ function getIntensity(emission: number, volume: number): number | null {
 }
 
 function TrendIcon({ variation }: { variation: number }) {
-  if (variation < -1) return <TrendingDown className="h-4 w-4 text-green-600" />;
+  if (variation < -1) return <TrendingDown className="h-4 w-4 text-primary" />;
   if (variation > 1) return <TrendingUp className="h-4 w-4 text-destructive" />;
   return <Minus className="h-4 w-4 text-muted-foreground" />;
 }
@@ -47,7 +47,6 @@ export default function IntensityDashboard({ sources, production }: Props) {
   // Compute intensity per scope and total
   const scopes = [1, 2, 3] as const;
   const scopeLabels = { 1: "Escopo 1", 2: "Escopo 2", 3: "Escopo 3" };
-  const scopeColorClasses = { 1: "text-scope1", 2: "text-scope2", 3: "text-scope3" };
 
   const intensityData = YEARS.map(yr => {
     const vol = productionByYear[yr] || 0;
@@ -102,7 +101,7 @@ export default function IntensityDashboard({ sources, production }: Props) {
                   {intVariation !== null && (
                     <>
                       <TrendIcon variation={intVariation} />
-                      <span className={intVariation < -1 ? "text-green-600" : intVariation > 1 ? "text-destructive" : "text-muted-foreground"}>
+                      <span className={intVariation < -1 ? "text-primary" : intVariation > 1 ? "text-destructive" : "text-muted-foreground"}>
                         {intVariation > 0 ? "+" : ""}{intVariation.toFixed(1)}% intensidade
                       </span>
                     </>

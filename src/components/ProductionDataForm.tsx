@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { YEARS } from "@/data/ghgData";
 import { ProductionRecord } from "@/hooks/useProductionData";
@@ -76,7 +76,7 @@ export default function ProductionDataForm({ production, onUpsert, onRemove }: P
                   </TableCell>
                   <TableCell>
                     {existing ? (
-                      <span className="text-sm text-green-600 font-medium">
+                      <span className="text-sm text-primary font-medium">
                         ✓ {existing.volume.toLocaleString("pt-BR")} t
                       </span>
                     ) : (
