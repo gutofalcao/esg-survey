@@ -7,11 +7,18 @@ import {
   CONSOLIDATION_LABELS, YEARS, SCOPE_LABELS,
 } from "@/data/ghgData";
 
+interface ProductionRecord {
+  year: number;
+  volume: number;
+  unit: string;
+}
+
 interface ExportData {
   sources: EmissionSource[];
   actions: ReductionAction[];
   targets: ReductionTarget[];
   companyInfo: CompanyInfo;
+  production?: ProductionRecord[];
 }
 
 const GREEN = [22, 101, 52] as const;   // primary brand
