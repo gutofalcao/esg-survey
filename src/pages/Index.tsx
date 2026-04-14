@@ -9,6 +9,7 @@ import CompanyInfoForm from "@/components/CompanyInfoForm";
 import IntensityDashboard from "@/components/IntensityDashboard";
 import ProductionDataForm from "@/components/ProductionDataForm";
 import EcoVadisSummary from "@/components/EcoVadisSummary";
+import CertificateUpload from "@/components/CertificateUpload";
 import StationaryCombustionForm from "@/components/forms/StationaryCombustionForm";
 import MobileCombustionForm from "@/components/forms/MobileCombustionForm";
 import FugitiveEmissionsForm from "@/components/forms/FugitiveEmissionsForm";
@@ -161,6 +162,7 @@ const Index = () => {
               baseYear={companyInfo.baseYear}
               production={production}
             />
+            <CertificateUpload />
           </TabsContent>
 
           <TabsContent value="targets" className="space-y-6">
