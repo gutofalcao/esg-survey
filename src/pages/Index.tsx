@@ -12,7 +12,9 @@ import FugitiveEmissionsForm from "@/components/forms/FugitiveEmissionsForm";
 import ElectricityForm from "@/components/forms/ElectricityForm";
 import GenericScopeForm from "@/components/forms/GenericScopeForm";
 import { useInventoryData } from "@/hooks/useInventoryData";
-import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign } from "lucide-react";
+import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { exportInventoryPdf } from "@/utils/exportPdf";
 
 const Index = () => {
   const {
