@@ -6,12 +6,15 @@ import TargetForm from "@/components/TargetForm";
 import ActionForm from "@/components/ActionForm";
 import ReductionTargets from "@/components/ReductionTargets";
 import CompanyInfoForm from "@/components/CompanyInfoForm";
+import IntensityDashboard from "@/components/IntensityDashboard";
+import ProductionDataForm from "@/components/ProductionDataForm";
 import StationaryCombustionForm from "@/components/forms/StationaryCombustionForm";
 import MobileCombustionForm from "@/components/forms/MobileCombustionForm";
 import FugitiveEmissionsForm from "@/components/forms/FugitiveEmissionsForm";
 import ElectricityForm from "@/components/forms/ElectricityForm";
 import GenericScopeForm from "@/components/forms/GenericScopeForm";
 import { useInventoryData } from "@/hooks/useInventoryData";
+import { useProductionData } from "@/hooks/useProductionData";
 import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportInventoryPdf } from "@/utils/exportPdf";
@@ -24,6 +27,8 @@ const Index = () => {
     addTarget, updateTarget, removeTarget,
     saveCompanyInfo,
   } = useInventoryData();
+
+  const { production, upsertProduction, removeProduction } = useProductionData();
 
   const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource };
 
@@ -61,7 +66,7 @@ const Index = () => {
             variant="outline"
             size="sm"
             className="gap-2"
-            onClick={() => exportInventoryPdf({ sources, actions, targets, companyInfo })}
+            onClick={() => exportInventoryPdf({ sources, actions, targets, companyInfo, production })}
           >
             <FileDown className="h-4 w-4" />
             <span className="hidden sm:inline">Exportar PDF</span>
@@ -79,12 +84,14 @@ const Index = () => {
             <TabsTrigger value="scope2">Escopo 2</TabsTrigger>
             <TabsTrigger value="scope3">Escopo 3</TabsTrigger>
             <TabsTrigger value="inventory">Inventário</TabsTrigger>
+            <TabsTrigger value="performance">Desempenho</TabsTrigger>
             <TabsTrigger value="targets">Metas & Ações</TabsTrigger>
             <TabsTrigger value="company">Organização</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
             <EmissionsChart sources={sources} />
+            <IntensityDashboard sources={sources} production={production} />
           </TabsContent>
 
           <TabsContent value="scope1" className="space-y-6">
@@ -132,6 +139,15 @@ const Index = () => {
 
           <TabsContent value="inventory">
             <InventoryTable sources={sources} onUpdateSource={updateSource} onRemoveSource={removeSource} />
+          </TabsContent>
+
+          <TabsContent value="performance" className="space-y-6">
+            <ProductionDataForm
+              production={production}
+              onUpsert={upsertProduction}
+              onRemove={removeProduction}
+            />
+            <IntensityDashboard sources={sources} production={production} />
           </TabsContent>
 
           <TabsContent value="targets" className="space-y-6">
