@@ -12,7 +12,9 @@ import FugitiveEmissionsForm from "@/components/forms/FugitiveEmissionsForm";
 import ElectricityForm from "@/components/forms/ElectricityForm";
 import GenericScopeForm from "@/components/forms/GenericScopeForm";
 import { useInventoryData } from "@/hooks/useInventoryData";
-import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign } from "lucide-react";
+import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { exportInventoryPdf } from "@/utils/exportPdf";
 
 const Index = () => {
   const {
@@ -41,18 +43,29 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b bg-card/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="container flex items-center gap-3 py-4">
-          <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center">
-            <Leaf className="h-5 w-5 text-primary-foreground" />
+        <div className="container flex items-center justify-between py-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center">
+              <Leaf className="h-5 w-5 text-primary-foreground" />
+            </div>
+            <div>
+              <h1 className="text-lg font-display font-bold tracking-tight">
+                {companyInfo.name || "Inventário GEE"}
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Protocolo GHG · Corporate Standard · {companyInfo.consolidationApproach === "controle_operacional" ? "Controle Operacional" : companyInfo.consolidationApproach === "controle_financeiro" ? "Controle Financeiro" : "Participação Societária"}
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-lg font-display font-bold tracking-tight">
-              {companyInfo.name || "Inventário GEE"}
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Protocolo GHG · Corporate Standard · {companyInfo.consolidationApproach === "controle_operacional" ? "Controle Operacional" : companyInfo.consolidationApproach === "controle_financeiro" ? "Controle Financeiro" : "Participação Societária"}
-            </p>
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            onClick={() => exportInventoryPdf({ sources, actions, targets, companyInfo })}
+          >
+            <FileDown className="h-4 w-4" />
+            <span className="hidden sm:inline">Exportar PDF</span>
+          </Button>
         </div>
       </header>
 
