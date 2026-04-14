@@ -8,6 +8,7 @@ import ReductionTargets from "@/components/ReductionTargets";
 import CompanyInfoForm from "@/components/CompanyInfoForm";
 import IntensityDashboard from "@/components/IntensityDashboard";
 import ProductionDataForm from "@/components/ProductionDataForm";
+import EcoVadisSummary from "@/components/EcoVadisSummary";
 import StationaryCombustionForm from "@/components/forms/StationaryCombustionForm";
 import MobileCombustionForm from "@/components/forms/MobileCombustionForm";
 import FugitiveEmissionsForm from "@/components/forms/FugitiveEmissionsForm";
@@ -15,7 +16,7 @@ import ElectricityForm from "@/components/forms/ElectricityForm";
 import GenericScopeForm from "@/components/forms/GenericScopeForm";
 import { useInventoryData } from "@/hooks/useInventoryData";
 import { useProductionData } from "@/hooks/useProductionData";
-import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown } from "lucide-react";
+import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportInventoryPdf } from "@/utils/exportPdf";
 
@@ -85,8 +86,9 @@ const Index = () => {
             <TabsTrigger value="scope3">Escopo 3</TabsTrigger>
             <TabsTrigger value="inventory">Inventário</TabsTrigger>
             <TabsTrigger value="performance">Desempenho</TabsTrigger>
-            <TabsTrigger value="targets">Metas & Ações</TabsTrigger>
-            <TabsTrigger value="company">Organização</TabsTrigger>
+            <TabsTrigger value="ecovadis">EcoVadis</TabsTrigger>
+            <TabsTrigger value="targets">Metas & Acoes</TabsTrigger>
+            <TabsTrigger value="company">Organizacao</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
@@ -148,6 +150,17 @@ const Index = () => {
               onRemove={removeProduction}
             />
             <IntensityDashboard sources={sources} production={production} />
+          </TabsContent>
+
+          <TabsContent value="ecovadis" className="space-y-6">
+            <EcoVadisSummary
+              sources={sources}
+              actions={actions}
+              targets={targets}
+              inventoryYears={companyInfo.inventoryYears}
+              baseYear={companyInfo.baseYear}
+              production={production}
+            />
           </TabsContent>
 
           <TabsContent value="targets" className="space-y-6">
