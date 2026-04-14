@@ -66,7 +66,7 @@ export default function InventoryTable({ sources, onUpdateSource, onRemoveSource
     await onUpdateSource({
       ...original,
       source: editState.source,
-      gas: editState.gas,
+      gas: editState.gas as GHGGas,
       emissionFactor: editState.emissionFactor,
       years: updatedYears,
     });
