@@ -196,6 +196,12 @@ export function useInventoryData() {
     if (data) setSources(prev => [...prev, dbToSource(data[0])]);
   }, []);
 
+  const updateSource = useCallback(async (source: EmissionSource) => {
+    const { error } = await supabase.from("emission_sources").update(sourceToDb(source)).eq("id", source.id);
+    if (error) { toast({ title: "Erro ao atualizar fonte", variant: "destructive" }); return; }
+    setSources(prev => prev.map(s => s.id === source.id ? source : s));
+  }, []);
+
   const removeSource = useCallback(async (id: string) => {
     const { error } = await supabase.from("emission_sources").delete().eq("id", id);
     if (error) { toast({ title: "Erro ao remover fonte", variant: "destructive" }); return; }
