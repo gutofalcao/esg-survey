@@ -37,15 +37,19 @@ const Index = () => {
   const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource };
 
   const [hasValidCertificate, setHasValidCertificate] = useState(false);
+  const [certificates, setCertificates] = useState<Array<{file_name: string; certificate_type: string; issuing_body: string; issue_date: string | null; expiry_date: string | null}>>([]);
   useEffect(() => {
     const fetchCerts = async () => {
       const today = new Date().toISOString().split("T")[0];
       const { data } = await supabase
         .from("verification_certificates")
-        .select("id, expiry_date")
-        .or(`expiry_date.is.null,expiry_date.gte.${today}`)
-        .limit(1);
-      setHasValidCertificate(!!data && data.length > 0);
+        .select("id, file_name, certificate_type, issuing_body, issue_date, expiry_date")
+        .order("created_at", { ascending: false });
+      if (data) {
+        setCertificates(data);
+        const hasValid = data.some(c => !c.expiry_date || c.expiry_date >= today);
+        setHasValidCertificate(hasValid);
+      }
     };
     fetchCerts();
   }, []);
