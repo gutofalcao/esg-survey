@@ -87,7 +87,7 @@ const Index = () => {
             variant="outline"
             size="sm"
             className="gap-2"
-            onClick={() => exportInventoryPdf({ sources, actions, targets, companyInfo, production })}
+            onClick={() => exportInventoryPdf({ sources, actions, targets, companyInfo, production, certificates })}
           >
             <FileDown className="h-4 w-4" />
             <span className="hidden sm:inline">Exportar PDF</span>
