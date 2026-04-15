@@ -13,12 +13,21 @@ interface ProductionRecord {
   unit: string;
 }
 
+interface CertificateRecord {
+  file_name: string;
+  certificate_type: string;
+  issuing_body: string;
+  issue_date: string | null;
+  expiry_date: string | null;
+}
+
 interface ExportData {
   sources: EmissionSource[];
   actions: ReductionAction[];
   targets: ReductionTarget[];
   companyInfo: CompanyInfo;
   production?: ProductionRecord[];
+  certificates?: CertificateRecord[];
 }
 
 const GREEN = [22, 101, 52] as const;   // primary brand
@@ -54,7 +63,7 @@ function checkPage(doc: jsPDF, y: number, needed = 30): number {
 }
 
 export function exportInventoryPdf(data: ExportData) {
-  const { sources, actions, targets, companyInfo, production = [] } = data;
+  const { sources, actions, targets, companyInfo, production = [], certificates = [] } = data;
   const doc = new jsPDF("p", "mm", "a4");
   const pageWidth = 210;
 
@@ -304,6 +313,7 @@ export function exportInventoryPdf(data: ExportData) {
     "  - Dados de atividade com rastreabilidade completa",
     "  - Metas de reducao e plano de acoes (se cadastrados)",
     "  - Notas metodologicas e declaracao de conformidade",
+    "  - Certificados de verificacao externa (se disponiveis)",
     "",
     `Contato do Responsavel pelo Inventario: ${companyInfo.responsibleEmail || "(nao informado)"}`,
   ];
