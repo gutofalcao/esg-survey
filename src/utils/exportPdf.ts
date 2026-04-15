@@ -325,6 +325,68 @@ export function exportInventoryPdf(data: ExportData) {
     y += lines.length * 4.5 + 1;
   });
 
+  // ===== CERTIFICATES EVIDENCE SECTION =====
+  if (certificates.length > 0) {
+    y += 8;
+    y = checkPage(doc, y, 40);
+
+    doc.setFontSize(10);
+    doc.setTextColor(...GREEN);
+    doc.setFont("helvetica", "bold");
+    doc.text("CERTIFICADOS DE VERIFICACAO EXTERNA", 14, y);
+    y += 8;
+
+    const CERT_LABELS: Record<string, string> = {
+      iso_14064: "ISO 14064",
+      third_party: "Verificacao de Terceira Parte",
+      carbon_trust: "Carbon Trust",
+      sbti: "SBTi Validation",
+      other: "Outro",
+    };
+
+    const certHead = [["Tipo", "Orgao Emissor", "Emissao", "Validade", "Status"]];
+    const today = new Date();
+    const certBody = certificates.map(c => {
+      const isExpired = c.expiry_date ? new Date(c.expiry_date) < today : false;
+      return [
+        CERT_LABELS[c.certificate_type] || c.certificate_type,
+        c.issuing_body || "-",
+        c.issue_date ? new Date(c.issue_date).toLocaleDateString("pt-BR") : "-",
+        c.expiry_date ? new Date(c.expiry_date).toLocaleDateString("pt-BR") : "Sem validade",
+        isExpired ? "EXPIRADO" : "VALIDO",
+      ];
+    });
+
+    autoTable(doc, {
+      startY: y,
+      head: certHead,
+      body: certBody,
+      theme: "grid",
+      styles: { fontSize: 8, cellPadding: 2, halign: "center" },
+      headStyles: { fillColor: GREEN as any, textColor: [255, 255, 255] },
+      columnStyles: { 0: { halign: "left" }, 1: { halign: "left" } },
+      margin: { left: 14, right: 14 },
+      didParseCell: (data) => {
+        if (data.section === "body" && data.column.index === 4) {
+          const val = data.cell.raw as string;
+          if (val === "EXPIRADO") {
+            data.cell.styles.textColor = [220, 38, 38];
+            data.cell.styles.fontStyle = "bold";
+          } else {
+            data.cell.styles.textColor = [22, 101, 52];
+            data.cell.styles.fontStyle = "bold";
+          }
+        }
+      },
+    });
+
+    y = (doc as any).lastAutoTable.finalY + 5;
+    doc.setFontSize(7);
+    doc.setTextColor(...GRAY);
+    doc.setFont("helvetica", "italic");
+    doc.text("Nota: Certificados de verificacao externa fortalecem a credibilidade do inventario perante a avaliacao EcoVadis.", 14, y);
+  }
+
   // ===== CHARTS PAGE =====
   doc.addPage();
   y = 20;
