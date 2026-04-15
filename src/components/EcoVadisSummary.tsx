@@ -23,6 +23,7 @@ interface Props {
   inventoryYears: number[];
   baseYear: number;
   production: ProductionRecord[];
+  hasValidCertificate?: boolean;
 }
 
 function fmt(n: number) {
@@ -59,7 +60,7 @@ function ScoreRing({ score, label, color }: { score: number; label: string; colo
   );
 }
 
-export default function EcoVadisSummary({ sources, actions, targets, inventoryYears, baseYear, production }: Props) {
+export default function EcoVadisSummary({ sources, actions, targets, inventoryYears, baseYear, production, hasValidCertificate = false }: Props) {
   const years = inventoryYears.length ? inventoryYears : [...YEARS];
   const latestYear = years[years.length - 1];
   const prevYear = years.length > 1 ? years[years.length - 2] : latestYear;
@@ -116,6 +117,7 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
     { label: "Indicadores de intensidade", ok: hasIntensity },
     { label: "Acoes concluidas", ok: completed > 0 },
     { label: "Multiplos anos de inventario", ok: years.length >= 2 },
+    { label: "Verificacao de terceira parte", ok: hasValidCertificate },
   ];
   const readinessScore = (readinessItems.filter(i => i.ok).length / readinessItems.length) * 100;
 

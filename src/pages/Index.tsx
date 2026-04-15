@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import EmissionsSummary from "@/components/EmissionsSummary";
 import EmissionsChart from "@/components/EmissionsChart";
@@ -17,6 +18,7 @@ import ElectricityForm from "@/components/forms/ElectricityForm";
 import GenericScopeForm from "@/components/forms/GenericScopeForm";
 import { useInventoryData } from "@/hooks/useInventoryData";
 import { useProductionData } from "@/hooks/useProductionData";
+import { supabase } from "@/integrations/supabase/client";
 import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportInventoryPdf } from "@/utils/exportPdf";
@@ -34,6 +36,19 @@ const Index = () => {
 
   const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource };
 
+  const [hasValidCertificate, setHasValidCertificate] = useState(false);
+  useEffect(() => {
+    const fetchCerts = async () => {
+      const today = new Date().toISOString().split("T")[0];
+      const { data } = await supabase
+        .from("verification_certificates")
+        .select("id, expiry_date")
+        .or(`expiry_date.is.null,expiry_date.gte.${today}`)
+        .limit(1);
+      setHasValidCertificate(!!data && data.length > 0);
+    };
+    fetchCerts();
+  }, []);
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -161,6 +176,7 @@ const Index = () => {
               inventoryYears={companyInfo.inventoryYears}
               baseYear={companyInfo.baseYear}
               production={production}
+              hasValidCertificate={hasValidCertificate}
             />
             <CertificateUpload />
           </TabsContent>
