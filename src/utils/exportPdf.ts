@@ -1085,15 +1085,31 @@ export function exportInventoryPdf(data: ExportData) {
     y += lines.length * 4.5 + 1;
   });
 
-  // ===== FOOTER on all pages =====
+  // ===== FOOTER on all pages (legal report style) =====
   const totalPages = doc.getNumberOfPages();
+  const issuedDate = new Date().toLocaleDateString("pt-BR");
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
-    doc.setFontSize(7);
+    // Skip footer rule on cover (i === 1) to preserve cover layout
+    if (i > 1) {
+      doc.setDrawColor(...GRAY);
+      doc.setLineWidth(0.2);
+      doc.line(14, 285, 196, 285);
+    }
+    doc.setFontSize(8);
     doc.setTextColor(...GRAY);
     doc.setFont("times", "italic");
-    doc.text(`Inventario GEE - ${companyInfo.name || "Organizacao"} | GHG Protocol / PBGHGP-FGV | Gerado em ${new Date().toLocaleDateString("pt-BR")}`, 14, 290);
-    doc.text(`Pagina ${i} de ${totalPages}`, 196, 290, { align: "right" });
+    if (i > 1) {
+      doc.text(`${companyInfo.name || "Organizacao"} - Inventario Corporativo de GEE`, 14, 290);
+      doc.setFont("times", "normal");
+      doc.text(`GHG Protocol / PBGHGP-FGV`, pageWidth / 2, 290, { align: "center" });
+      doc.setFont("times", "bold");
+      doc.text(`Pagina ${i} de ${totalPages}`, 196, 290, { align: "right" });
+    } else {
+      // On cover, show only discreet emission line at very bottom
+      doc.setFont("times", "italic");
+      doc.text(`Documento emitido em ${issuedDate}`, pageWidth / 2, 280, { align: "center" });
+    }
   }
 
   // Save
