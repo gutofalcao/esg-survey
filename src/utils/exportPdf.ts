@@ -67,21 +67,99 @@ export function exportInventoryPdf(data: ExportData) {
   const doc = new jsPDF("p", "mm", "a4");
   const pageWidth = 210;
 
-  // ===== COVER PAGE =====
-  doc.setFillColor(...GREEN);
-  doc.rect(0, 0, pageWidth, 60, "F");
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(24);
-  doc.setFont("times", "bold");
-  doc.text("Inventario de Emissoes de GEE", pageWidth / 2, 28, { align: "center" });
-  doc.setFontSize(12);
-  doc.setFont("times", "normal");
-  doc.text("Programa Brasileiro GHG Protocol / FGV", pageWidth / 2, 38, { align: "center" });
-  doc.text("Corporate Standard - Relatorio Auditavel", pageWidth / 2, 46, { align: "center" });
+  // ===== COVER PAGE (Legal Report Style) =====
+  // Outer formal border
+  doc.setDrawColor(...DARK);
+  doc.setLineWidth(0.8);
+  doc.rect(12, 12, pageWidth - 24, 273);
+  doc.setLineWidth(0.2);
+  doc.rect(14, 14, pageWidth - 28, 269);
 
-  let y = 75;
+  // Top institutional band
+  doc.setFontSize(9);
+  doc.setTextColor(...GRAY);
+  doc.setFont("times", "italic");
+  doc.text("RELATORIO TECNICO DE SUSTENTABILIDADE CORPORATIVA", pageWidth / 2, 30, { align: "center" });
+  doc.setDrawColor(...GRAY);
+  doc.setLineWidth(0.2);
+  doc.line(40, 33, pageWidth - 40, 33);
+
+  // Main title
   doc.setTextColor(...DARK);
+  doc.setFontSize(26);
+  doc.setFont("times", "bold");
+  doc.text("Inventario Corporativo", pageWidth / 2, 75, { align: "center" });
+  doc.text("de Emissoes de Gases", pageWidth / 2, 88, { align: "center" });
+  doc.text("de Efeito Estufa", pageWidth / 2, 101, { align: "center" });
+
+  // Decorative rule
+  doc.setDrawColor(...GREEN);
+  doc.setLineWidth(0.6);
+  doc.line(70, 110, pageWidth - 70, 110);
+
+  // Subtitle / standards
+  doc.setFontSize(12);
+  doc.setFont("times", "italic");
+  doc.setTextColor(...DARK);
+  doc.text("Elaborado em conformidade com o", pageWidth / 2, 122, { align: "center" });
+  doc.setFont("times", "bold");
+  doc.text("GHG Protocol Corporate Standard (WRI / WBCSD)", pageWidth / 2, 130, { align: "center" });
+  doc.setFont("times", "italic");
+  doc.text("e com o Programa Brasileiro GHG Protocol (PBGHGP / FGV)", pageWidth / 2, 138, { align: "center" });
+
+  // Organization block
   doc.setFontSize(11);
+  doc.setFont("times", "normal");
+  doc.setTextColor(...GRAY);
+  doc.text("Apresentado por:", pageWidth / 2, 165, { align: "center" });
+  doc.setFontSize(16);
+  doc.setFont("times", "bold");
+  doc.setTextColor(...DARK);
+  doc.text(companyInfo.name || "(Organizacao nao informada)", pageWidth / 2, 175, { align: "center" });
+  if (companyInfo.cnpj) {
+    doc.setFontSize(10);
+    doc.setFont("times", "normal");
+    doc.setTextColor(...GRAY);
+    doc.text(`CNPJ: ${companyInfo.cnpj}`, pageWidth / 2, 182, { align: "center" });
+  }
+
+  // Period
+  const _years = companyInfo.inventoryYears.length ? companyInfo.inventoryYears : [...YEARS];
+  doc.setFontSize(11);
+  doc.setFont("times", "italic");
+  doc.setTextColor(...DARK);
+  doc.text(`Periodo de Referencia: ${_years[0]} a ${_years[_years.length - 1]}`, pageWidth / 2, 200, { align: "center" });
+  doc.text(`Ano-base: ${companyInfo.baseYear}`, pageWidth / 2, 208, { align: "center" });
+
+  // Footer block on cover
+  doc.setDrawColor(...GRAY);
+  doc.setLineWidth(0.2);
+  doc.line(40, 248, pageWidth - 40, 248);
+  doc.setFontSize(9);
+  doc.setFont("times", "normal");
+  doc.setTextColor(...GRAY);
+  doc.text("Documento Tecnico - Uso Corporativo e Auditoria Externa", pageWidth / 2, 255, { align: "center" });
+  doc.setFont("times", "bold");
+  doc.setTextColor(...DARK);
+  doc.text(`Emitido em ${new Date().toLocaleDateString("pt-BR")}`, pageWidth / 2, 262, { align: "center" });
+  doc.setFont("times", "italic");
+  doc.setTextColor(...GRAY);
+  doc.setFontSize(8);
+  doc.text("Versao 1.0 - Documento gerado eletronicamente", pageWidth / 2, 269, { align: "center" });
+
+  // ===== PAGE 2: ORGANIZATIONAL DETAILS =====
+  doc.addPage();
+  let y = 22;
+  doc.setFontSize(16);
+  doc.setTextColor(...DARK);
+  doc.setFont("times", "bold");
+  doc.text("1. Identificacao da Organizacao", 14, y);
+  doc.setDrawColor(...DARK);
+  doc.setLineWidth(0.4);
+  doc.line(14, y + 2, 196, y + 2);
+  y += 12;
+  doc.setTextColor(...DARK);
+  doc.setFontSize(10);
 
   const infoRows = [
     ["Organizacao", companyInfo.name || "(nao informado)"],
