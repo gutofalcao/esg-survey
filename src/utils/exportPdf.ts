@@ -44,14 +44,16 @@ function fmt(n: number) {
 }
 
 function addHeader(doc: jsPDF, title: string, y: number): number {
-  doc.setFontSize(13);
-  doc.setTextColor(...GREEN);
-  doc.setFont("helvetica", "bold");
+  doc.setFontSize(14);
+  doc.setTextColor(...DARK);
+  doc.setFont("times", "bold");
   doc.text(title, 14, y);
-  doc.setDrawColor(...GREEN);
-  doc.setLineWidth(0.5);
+  doc.setDrawColor(...DARK);
+  doc.setLineWidth(0.4);
   doc.line(14, y + 2, 196, y + 2);
-  return y + 8;
+  doc.setLineWidth(0.15);
+  doc.line(14, y + 3.2, 196, y + 3.2);
+  return y + 9;
 }
 
 function checkPage(doc: jsPDF, y: number, needed = 30): number {
@@ -67,21 +69,99 @@ export function exportInventoryPdf(data: ExportData) {
   const doc = new jsPDF("p", "mm", "a4");
   const pageWidth = 210;
 
-  // ===== COVER PAGE =====
-  doc.setFillColor(...GREEN);
-  doc.rect(0, 0, pageWidth, 60, "F");
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(24);
-  doc.setFont("helvetica", "bold");
-  doc.text("Inventario de Emissoes de GEE", pageWidth / 2, 28, { align: "center" });
-  doc.setFontSize(12);
-  doc.setFont("helvetica", "normal");
-  doc.text("Programa Brasileiro GHG Protocol / FGV", pageWidth / 2, 38, { align: "center" });
-  doc.text("Corporate Standard - Relatorio Auditavel", pageWidth / 2, 46, { align: "center" });
+  // ===== COVER PAGE (Legal Report Style) =====
+  // Outer formal border
+  doc.setDrawColor(...DARK);
+  doc.setLineWidth(0.8);
+  doc.rect(12, 12, pageWidth - 24, 273);
+  doc.setLineWidth(0.2);
+  doc.rect(14, 14, pageWidth - 28, 269);
 
-  let y = 75;
+  // Top institutional band
+  doc.setFontSize(9);
+  doc.setTextColor(...GRAY);
+  doc.setFont("times", "italic");
+  doc.text("RELATORIO TECNICO DE SUSTENTABILIDADE CORPORATIVA", pageWidth / 2, 30, { align: "center" });
+  doc.setDrawColor(...GRAY);
+  doc.setLineWidth(0.2);
+  doc.line(40, 33, pageWidth - 40, 33);
+
+  // Main title
   doc.setTextColor(...DARK);
+  doc.setFontSize(26);
+  doc.setFont("times", "bold");
+  doc.text("Inventario Corporativo", pageWidth / 2, 75, { align: "center" });
+  doc.text("de Emissoes de Gases", pageWidth / 2, 88, { align: "center" });
+  doc.text("de Efeito Estufa", pageWidth / 2, 101, { align: "center" });
+
+  // Decorative rule
+  doc.setDrawColor(...GREEN);
+  doc.setLineWidth(0.6);
+  doc.line(70, 110, pageWidth - 70, 110);
+
+  // Subtitle / standards
+  doc.setFontSize(12);
+  doc.setFont("times", "italic");
+  doc.setTextColor(...DARK);
+  doc.text("Elaborado em conformidade com o", pageWidth / 2, 122, { align: "center" });
+  doc.setFont("times", "bold");
+  doc.text("GHG Protocol Corporate Standard (WRI / WBCSD)", pageWidth / 2, 130, { align: "center" });
+  doc.setFont("times", "italic");
+  doc.text("e com o Programa Brasileiro GHG Protocol (PBGHGP / FGV)", pageWidth / 2, 138, { align: "center" });
+
+  // Organization block
   doc.setFontSize(11);
+  doc.setFont("times", "normal");
+  doc.setTextColor(...GRAY);
+  doc.text("Apresentado por:", pageWidth / 2, 165, { align: "center" });
+  doc.setFontSize(16);
+  doc.setFont("times", "bold");
+  doc.setTextColor(...DARK);
+  doc.text(companyInfo.name || "(Organizacao nao informada)", pageWidth / 2, 175, { align: "center" });
+  if (companyInfo.cnpj) {
+    doc.setFontSize(10);
+    doc.setFont("times", "normal");
+    doc.setTextColor(...GRAY);
+    doc.text(`CNPJ: ${companyInfo.cnpj}`, pageWidth / 2, 182, { align: "center" });
+  }
+
+  // Period
+  const _years = companyInfo.inventoryYears.length ? companyInfo.inventoryYears : [...YEARS];
+  doc.setFontSize(11);
+  doc.setFont("times", "italic");
+  doc.setTextColor(...DARK);
+  doc.text(`Periodo de Referencia: ${_years[0]} a ${_years[_years.length - 1]}`, pageWidth / 2, 200, { align: "center" });
+  doc.text(`Ano-base: ${companyInfo.baseYear}`, pageWidth / 2, 208, { align: "center" });
+
+  // Footer block on cover
+  doc.setDrawColor(...GRAY);
+  doc.setLineWidth(0.2);
+  doc.line(40, 248, pageWidth - 40, 248);
+  doc.setFontSize(9);
+  doc.setFont("times", "normal");
+  doc.setTextColor(...GRAY);
+  doc.text("Documento Tecnico - Uso Corporativo e Auditoria Externa", pageWidth / 2, 255, { align: "center" });
+  doc.setFont("times", "bold");
+  doc.setTextColor(...DARK);
+  doc.text(`Emitido em ${new Date().toLocaleDateString("pt-BR")}`, pageWidth / 2, 262, { align: "center" });
+  doc.setFont("times", "italic");
+  doc.setTextColor(...GRAY);
+  doc.setFontSize(8);
+  doc.text("Versao 1.0 - Documento gerado eletronicamente", pageWidth / 2, 269, { align: "center" });
+
+  // ===== PAGE 2: ORGANIZATIONAL DETAILS =====
+  doc.addPage();
+  let y = 22;
+  doc.setFontSize(16);
+  doc.setTextColor(...DARK);
+  doc.setFont("times", "bold");
+  doc.text("1. Identificacao da Organizacao", 14, y);
+  doc.setDrawColor(...DARK);
+  doc.setLineWidth(0.4);
+  doc.line(14, y + 2, 196, y + 2);
+  y += 12;
+  doc.setTextColor(...DARK);
+  doc.setFontSize(10);
 
   const infoRows = [
     ["Organizacao", companyInfo.name || "(nao informado)"],
@@ -114,10 +194,13 @@ export function exportInventoryPdf(data: ExportData) {
   doc.addPage();
   y = 20;
   doc.setFontSize(16);
-  doc.setTextColor(...GREEN);
-  doc.setFont("helvetica", "bold");
-  doc.text("Resumo Executivo", 14, y);
-  y += 10;
+  doc.setTextColor(...DARK);
+  doc.setFont("times", "bold");
+  doc.text("2. Resumo Executivo", 14, y);
+  doc.setDrawColor(...DARK);
+  doc.setLineWidth(0.4);
+  doc.line(14, y + 2, 196, y + 2);
+  y += 12;
 
   const years = companyInfo.inventoryYears.length ? companyInfo.inventoryYears : [...YEARS];
   const latestYear = years[years.length - 1];
@@ -188,7 +271,7 @@ export function exportInventoryPdf(data: ExportData) {
   y = (doc as any).lastAutoTable.finalY + 8;
   doc.setFontSize(7);
   doc.setTextColor(...GRAY);
-  doc.setFont("helvetica", "italic");
+  doc.setFont("times", "italic");
   doc.text("Valores em tCO2e (toneladas de CO2 equivalente). CO2 biogenico reportado separadamente conforme GHG Protocol.", 14, y);
 
   // ===== ECOVADIS COMPLIANCE PAGE =====
@@ -199,13 +282,13 @@ export function exportInventoryPdf(data: ExportData) {
   // EcoVadis logo/subtitle area
   doc.setFontSize(11);
   doc.setTextColor(...GREEN);
-  doc.setFont("helvetica", "bold");
+  doc.setFont("times", "bold");
   doc.text("Evidencia de Sustentabilidade para Avaliacao EcoVadis", 14, y);
   y += 8;
 
   doc.setFontSize(9);
   doc.setTextColor(...DARK);
-  doc.setFont("helvetica", "normal");
+  doc.setFont("times", "normal");
 
   const ecoVadisStatement = [
     "Este documento apresenta o inventario de emissoes de Gases de Efeito Estufa (GEE) da organizacao, elaborado conforme as exigencias da avaliacao de sustentabilidade EcoVadis, especificamente para os criterios ambientais relacionados ao carbono e clima.",
@@ -240,9 +323,9 @@ export function exportInventoryPdf(data: ExportData) {
     const lines = doc.splitTextToSize(line, 178);
     // Bold for headers
     if (line.startsWith("METODOLOGIA") || line.startsWith("COBERTURA") || line.startsWith("INDICADORES") || line.startsWith("EMISSOES TOTAIS")) {
-      doc.setFont("helvetica", "bold");
+      doc.setFont("times", "bold");
     } else {
-      doc.setFont("helvetica", "normal");
+      doc.setFont("times", "normal");
     }
     doc.text(lines, 14, y);
     y += lines.length * 4.5 + 1;
@@ -271,7 +354,7 @@ export function exportInventoryPdf(data: ExportData) {
       intSummary.forEach(line => {
         y = checkPage(doc, y, 8);
         const lines = doc.splitTextToSize(line, 178);
-        doc.setFont("helvetica", "normal");
+        doc.setFont("times", "normal");
         doc.text(lines, 14, y);
         y += lines.length * 4.5 + 1;
       });
@@ -279,7 +362,7 @@ export function exportInventoryPdf(data: ExportData) {
   } else {
     doc.setFontSize(9);
     doc.setTextColor(...GRAY);
-    doc.setFont("helvetica", "italic");
+    doc.setFont("times", "italic");
     const note = "NOTA: Cadastre dados de producao na aba 'Desempenho' para gerar indicadores de intensidade (tCO2e/t) que enriquecem a submissao EcoVadis.";
     const noteLines = doc.splitTextToSize(note, 178);
     doc.text(noteLines, 14, y);
@@ -291,13 +374,13 @@ export function exportInventoryPdf(data: ExportData) {
   // Document validity section
   doc.setFontSize(10);
   doc.setTextColor(...GREEN);
-  doc.setFont("helvetica", "bold");
+  doc.setFont("times", "bold");
   doc.text("VALIDADE DO DOCUMENTO PARA ECOVADIS", 14, y);
   y += 8;
 
   doc.setFontSize(9);
   doc.setTextColor(...DARK);
-  doc.setFont("helvetica", "normal");
+  doc.setFont("times", "normal");
 
   const validity = [
     "✓ Tipo de Documento Aceito: Inventario de GEE com metodologia transparente",
@@ -332,7 +415,7 @@ export function exportInventoryPdf(data: ExportData) {
 
     doc.setFontSize(10);
     doc.setTextColor(...GREEN);
-    doc.setFont("helvetica", "bold");
+    doc.setFont("times", "bold");
     doc.text("CERTIFICADOS DE VERIFICACAO EXTERNA", 14, y);
     y += 8;
 
@@ -383,7 +466,7 @@ export function exportInventoryPdf(data: ExportData) {
     y = (doc as any).lastAutoTable.finalY + 5;
     doc.setFontSize(7);
     doc.setTextColor(...GRAY);
-    doc.setFont("helvetica", "italic");
+    doc.setFont("times", "italic");
     doc.text("Nota: Certificados de verificacao externa fortalecem a credibilidade do inventario perante a avaliacao EcoVadis.", 14, y);
   }
 
@@ -415,7 +498,7 @@ export function exportInventoryPdf(data: ExportData) {
   // Y-axis labels
   doc.setFontSize(6);
   doc.setTextColor(...GRAY);
-  doc.setFont("helvetica", "normal");
+  doc.setFont("times", "normal");
   for (let i = 0; i <= 4; i++) {
     const val = (maxTotal / 4) * (4 - i);
     const tickY = chartY + (chartH / 4) * i;
@@ -459,7 +542,7 @@ export function exportInventoryPdf(data: ExportData) {
   // Chart title
   doc.setFontSize(9);
   doc.setTextColor(...DARK);
-  doc.setFont("helvetica", "bold");
+  doc.setFont("times", "bold");
   doc.text("Emissoes por Ano (tCO2e)", chartX + chartW / 2, chartY - 3, { align: "center" });
 
   // --- Pie Chart (right side) ---
@@ -509,7 +592,7 @@ export function exportInventoryPdf(data: ExportData) {
     const ly = pieY + Math.sin(midAngle) * labelR;
     doc.setFontSize(6);
     doc.setTextColor(...d.color);
-    doc.setFont("helvetica", "bold");
+    doc.setFont("times", "bold");
     const pct = ((d.value / pieTotal) * 100).toFixed(0);
     doc.text(`${d.label}: ${pct}%`, lx, ly, { align: "center" });
 
@@ -519,7 +602,7 @@ export function exportInventoryPdf(data: ExportData) {
   // Pie title
   doc.setFontSize(9);
   doc.setTextColor(...DARK);
-  doc.setFont("helvetica", "bold");
+  doc.setFont("times", "bold");
   doc.text(`Distribuicao (${latestYear})`, pieX, chartY - 3, { align: "center" });
 
   // Legend
@@ -535,7 +618,7 @@ export function exportInventoryPdf(data: ExportData) {
     doc.rect(lx, legendY - 2.5, 4, 3, "F");
     doc.setFontSize(6.5);
     doc.setTextColor(...DARK);
-    doc.setFont("helvetica", "normal");
+    doc.setFont("times", "normal");
     doc.text(item.label, lx + 6, legendY);
   });
 
@@ -611,7 +694,7 @@ export function exportInventoryPdf(data: ExportData) {
 
     doc.setFontSize(8);
     doc.setTextColor(...GRAY);
-    doc.setFont("helvetica", "italic");
+    doc.setFont("times", "italic");
     doc.text("Indicadores de intensidade permitem avaliar o desempenho real de emissoes, desacoplando variacoes de demanda/producao.", 14, y);
     y += 6;
 
@@ -760,7 +843,7 @@ export function exportInventoryPdf(data: ExportData) {
       doc.rect(lx, intLegendY - 2, 4, 2.5, "F");
       doc.setFontSize(6.5);
       doc.setTextColor(...DARK);
-      doc.setFont("helvetica", "normal");
+      doc.setFont("times", "normal");
       doc.text(item.label, lx + 6, intLegendY);
     });
 
@@ -770,7 +853,7 @@ export function exportInventoryPdf(data: ExportData) {
     y = checkPage(doc, y, 15);
     doc.setFontSize(7);
     doc.setTextColor(...GRAY);
-    doc.setFont("helvetica", "italic");
+    doc.setFont("times", "italic");
     const note = "NOTA: A intensidade de emissoes (tCO2e/t produzida) permite avaliar o desempenho ambiental independente de flutuacoes de demanda. Uma reducao na intensidade indica melhoria real na eficiencia, mesmo que as emissoes absolutas aumentem em funcao de maior producao.";
     const noteLines = doc.splitTextToSize(note, 178);
     doc.text(noteLines, 14, y);
@@ -799,11 +882,11 @@ export function exportInventoryPdf(data: ExportData) {
       y = checkPage(doc, y, 25);
       doc.setFontSize(10);
       doc.setTextColor(...SCOPE_COLORS[scope]);
-      doc.setFont("helvetica", "bold");
+      doc.setFont("times", "bold");
       doc.text(cat.label, 14, y);
       doc.setFontSize(7);
       doc.setTextColor(...GRAY);
-      doc.setFont("helvetica", "italic");
+      doc.setFont("times", "italic");
       doc.text(cat.description, 14, y + 4);
       y += 9;
 
@@ -847,7 +930,7 @@ export function exportInventoryPdf(data: ExportData) {
     y = checkPage(doc, y, 15);
     doc.setFontSize(10);
     doc.setTextColor(...DARK);
-    doc.setFont("helvetica", "bold");
+    doc.setFont("times", "bold");
     const scopeTotal = getScopeTotal(sources, scope, latestYear);
     doc.text(`Total Escopo ${scope} (${latestYear}): ${fmt(scopeTotal)} tCO2e`, 14, y);
     y += 8;
@@ -860,7 +943,7 @@ export function exportInventoryPdf(data: ExportData) {
 
   doc.setFontSize(7);
   doc.setTextColor(...GRAY);
-  doc.setFont("helvetica", "italic");
+  doc.setFont("times", "italic");
   doc.text("Esta secao apresenta os dados de atividade utilizados no calculo das emissoes, garantindo rastreabilidade para auditoria.", 14, y);
   y += 6;
 
@@ -903,7 +986,7 @@ export function exportInventoryPdf(data: ExportData) {
 
   doc.setFontSize(9);
   doc.setTextColor(...DARK);
-  doc.setFont("helvetica", "normal");
+  doc.setFont("times", "normal");
   methodNotes.forEach((note, i) => {
     y = checkPage(doc, y, 12);
     const lines = doc.splitTextToSize(`${i + 1}. ${note}`, 178);
@@ -978,7 +1061,7 @@ export function exportInventoryPdf(data: ExportData) {
 
   doc.setFontSize(9);
   doc.setTextColor(...DARK);
-  doc.setFont("helvetica", "normal");
+  doc.setFont("times", "normal");
 
   const declaration = [
     "Declaro que as informacoes contidas neste inventario de emissoes de gases de efeito estufa foram elaboradas em conformidade com os principios e diretrizes do GHG Protocol Corporate Standard (WRI/WBCSD) e do Programa Brasileiro GHG Protocol (PBGHGP) da FGV.",
@@ -1005,15 +1088,31 @@ export function exportInventoryPdf(data: ExportData) {
     y += lines.length * 4.5 + 1;
   });
 
-  // ===== FOOTER on all pages =====
+  // ===== FOOTER on all pages (legal report style) =====
   const totalPages = doc.getNumberOfPages();
+  const issuedDate = new Date().toLocaleDateString("pt-BR");
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
-    doc.setFontSize(7);
+    // Skip footer rule on cover (i === 1) to preserve cover layout
+    if (i > 1) {
+      doc.setDrawColor(...GRAY);
+      doc.setLineWidth(0.2);
+      doc.line(14, 285, 196, 285);
+    }
+    doc.setFontSize(8);
     doc.setTextColor(...GRAY);
-    doc.setFont("helvetica", "italic");
-    doc.text(`Inventario GEE - ${companyInfo.name || "Organizacao"} | GHG Protocol / PBGHGP-FGV | Gerado em ${new Date().toLocaleDateString("pt-BR")}`, 14, 290);
-    doc.text(`Pagina ${i} de ${totalPages}`, 196, 290, { align: "right" });
+    doc.setFont("times", "italic");
+    if (i > 1) {
+      doc.text(`${companyInfo.name || "Organizacao"} - Inventario Corporativo de GEE`, 14, 290);
+      doc.setFont("times", "normal");
+      doc.text(`GHG Protocol / PBGHGP-FGV`, pageWidth / 2, 290, { align: "center" });
+      doc.setFont("times", "bold");
+      doc.text(`Pagina ${i} de ${totalPages}`, 196, 290, { align: "right" });
+    } else {
+      // On cover, show only discreet emission line at very bottom
+      doc.setFont("times", "italic");
+      doc.text(`Documento emitido em ${issuedDate}`, pageWidth / 2, 280, { align: "center" });
+    }
   }
 
   // Save
