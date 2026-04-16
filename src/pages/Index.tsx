@@ -22,6 +22,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportInventoryPdf } from "@/utils/exportPdf";
+import OrgSwitcher from "@/components/OrgSwitcher";
+import { useOrganization } from "@/contexts/OrganizationContext";
 
 const Index = () => {
   const {
@@ -36,14 +38,17 @@ const Index = () => {
 
   const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource };
 
+  const { currentOrgId } = useOrganization();
   const [hasValidCertificate, setHasValidCertificate] = useState(false);
   const [certificates, setCertificates] = useState<Array<{file_name: string; certificate_type: string; issuing_body: string; issue_date: string | null; expiry_date: string | null}>>([]);
   useEffect(() => {
+    if (!currentOrgId) { setCertificates([]); setHasValidCertificate(false); return; }
     const fetchCerts = async () => {
       const today = new Date().toISOString().split("T")[0];
       const { data } = await supabase
         .from("verification_certificates")
         .select("id, file_name, certificate_type, issuing_body, issue_date, expiry_date")
+        .eq("organization_id", currentOrgId)
         .order("created_at", { ascending: false });
       if (data) {
         setCertificates(data);
@@ -52,7 +57,7 @@ const Index = () => {
       }
     };
     fetchCerts();
-  }, []);
+  }, [currentOrgId]);
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -69,29 +74,32 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b bg-card/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="container flex items-center justify-between py-4">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center">
+        <div className="container flex items-center justify-between py-4 gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center shrink-0">
               <Leaf className="h-5 w-5 text-primary-foreground" />
             </div>
-            <div>
-              <h1 className="text-lg font-display font-bold tracking-tight">
+            <div className="min-w-0">
+              <h1 className="text-lg font-display font-bold tracking-tight truncate">
                 {companyInfo.name || "Inventário GEE"}
               </h1>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground truncate">
                 Protocolo GHG · Corporate Standard · {companyInfo.consolidationApproach === "controle_operacional" ? "Controle Operacional" : companyInfo.consolidationApproach === "controle_financeiro" ? "Controle Financeiro" : "Participação Societária"}
               </p>
             </div>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2"
-            onClick={() => exportInventoryPdf({ sources, actions, targets, companyInfo, production, certificates })}
-          >
-            <FileDown className="h-4 w-4" />
-            <span className="hidden sm:inline">Exportar PDF</span>
-          </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              onClick={() => exportInventoryPdf({ sources, actions, targets, companyInfo, production, certificates })}
+            >
+              <FileDown className="h-4 w-4" />
+              <span className="hidden sm:inline">Exportar PDF</span>
+            </Button>
+            <OrgSwitcher />
+          </div>
         </div>
       </header>
 
