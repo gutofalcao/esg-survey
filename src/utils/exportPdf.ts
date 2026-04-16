@@ -44,14 +44,16 @@ function fmt(n: number) {
 }
 
 function addHeader(doc: jsPDF, title: string, y: number): number {
-  doc.setFontSize(13);
-  doc.setTextColor(...GREEN);
+  doc.setFontSize(14);
+  doc.setTextColor(...DARK);
   doc.setFont("times", "bold");
   doc.text(title, 14, y);
-  doc.setDrawColor(...GREEN);
-  doc.setLineWidth(0.5);
+  doc.setDrawColor(...DARK);
+  doc.setLineWidth(0.4);
   doc.line(14, y + 2, 196, y + 2);
-  return y + 8;
+  doc.setLineWidth(0.15);
+  doc.line(14, y + 3.2, 196, y + 3.2);
+  return y + 9;
 }
 
 function checkPage(doc: jsPDF, y: number, needed = 30): number {
