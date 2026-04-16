@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { useOrganization } from "@/contexts/OrganizationContext";
 
 export interface ProductionRecord {
   id: string;
@@ -11,16 +12,25 @@ export interface ProductionRecord {
 }
 
 export function useProductionData() {
+  const { currentOrgId } = useOrganization();
   const [production, setProduction] = useState<ProductionRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!currentOrgId) {
+      setProduction([]);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
     async function load() {
       setLoading(true);
       const { data, error } = await supabase
         .from("production_data")
         .select("*")
+        .eq("organization_id", currentOrgId)
         .order("year", { ascending: true });
+      if (cancelled) return;
       if (error) {
         console.error("Error loading production data:", error);
       } else if (data) {
@@ -29,15 +39,22 @@ export function useProductionData() {
       setLoading(false);
     }
     load();
-  }, []);
+    return () => { cancelled = true; };
+  }, [currentOrgId]);
 
   const upsertProduction = useCallback(async (record: Omit<ProductionRecord, "id"> & { id?: string }) => {
-    // Try upsert by year
+    if (!currentOrgId) return;
     const { data, error } = await supabase
       .from("production_data")
       .upsert(
-        { year: record.year, volume: record.volume, unit: record.unit, description: record.description },
-        { onConflict: "year" }
+        {
+          organization_id: currentOrgId,
+          year: record.year,
+          volume: record.volume,
+          unit: record.unit,
+          description: record.description,
+        },
+        { onConflict: "organization_id,year" }
       )
       .select();
     if (error) {
@@ -57,7 +74,7 @@ export function useProductionData() {
         return updated;
       });
     }
-  }, []);
+  }, [currentOrgId]);
 
   const removeProduction = useCallback(async (id: string) => {
     const { error } = await supabase.from("production_data").delete().eq("id", id);
@@ -68,5 +85,5 @@ export function useProductionData() {
     setProduction(prev => prev.filter(p => p.id !== id));
   }, []);
 
-  return { production, loading: loading, upsertProduction, removeProduction };
+  return { production, loading, upsertProduction, removeProduction };
 }

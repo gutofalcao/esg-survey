@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Shield, Upload, Trash2, FileText, ExternalLink, Plus } from "lucide-react";
+import { useOrganization } from "@/contexts/OrganizationContext";
 
 interface Certificate {
   id: string;
@@ -30,6 +31,7 @@ const CERT_TYPES: Record<string, string> = {
 };
 
 export default function CertificateUpload() {
+  const { currentOrgId, canWrite } = useOrganization();
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -43,23 +45,30 @@ export default function CertificateUpload() {
   const [file, setFile] = useState<File | null>(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from("verification_certificates").select("*").order("created_at", { ascending: false });
+    if (!currentOrgId) { setCertificates([]); return; }
+    const { data } = await supabase
+      .from("verification_certificates")
+      .select("*")
+      .eq("organization_id", currentOrgId)
+      .order("created_at", { ascending: false });
     if (data) setCertificates(data as Certificate[]);
-  }, []);
+  }, [currentOrgId]);
 
   useEffect(() => { load(); }, [load]);
 
   const handleUpload = async () => {
     if (!file) { toast({ title: "Selecione um arquivo", variant: "destructive" }); return; }
+    if (!currentOrgId) { toast({ title: "Selecione uma empresa", variant: "destructive" }); return; }
     setUploading(true);
     try {
       const ext = file.name.split(".").pop();
-      const path = `${crypto.randomUUID()}.${ext}`;
+      const path = `${currentOrgId}/${crypto.randomUUID()}.${ext}`;
 
       const { error: uploadErr } = await supabase.storage.from("certificates").upload(path, file);
       if (uploadErr) throw uploadErr;
 
       const { error: dbErr } = await supabase.from("verification_certificates").insert({
+        organization_id: currentOrgId,
         file_name: file.name,
         file_path: path,
         certificate_type: form.certificate_type,

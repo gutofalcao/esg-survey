@@ -1,14 +1,16 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { EmissionSource, ReductionAction, ReductionTarget, CompanyInfo, defaultCompanyInfo, defaultEmissionSources, defaultReductionActions, defaultTargets } from "@/data/ghgData";
+import { EmissionSource, ReductionAction, ReductionTarget, CompanyInfo } from "@/data/ghgData";
 import { toast } from "@/hooks/use-toast";
 import type { Json } from "@/integrations/supabase/types";
+import { useOrganization } from "@/contexts/OrganizationContext";
 
 // ---- Converters ----
 
-function sourceToDb(s: EmissionSource) {
+function sourceToDb(s: EmissionSource, orgId: string) {
   return {
     id: s.id,
+    organization_id: orgId,
     scope: s.scope,
     category_id: s.categoryId,
     source: s.source,
@@ -42,9 +44,10 @@ function dbToSource(row: any): EmissionSource {
   };
 }
 
-function actionToDb(a: ReductionAction) {
+function actionToDb(a: ReductionAction, orgId: string) {
   return {
     id: a.id,
+    organization_id: orgId,
     title: a.title,
     description: a.description,
     scope: a.scope,
@@ -72,9 +75,10 @@ function dbToAction(row: any): ReductionAction {
   };
 }
 
-function targetToDb(t: ReductionTarget) {
+function targetToDb(t: ReductionTarget, orgId: string) {
   return {
     id: t.id,
+    organization_id: orgId,
     scope: t.scope,
     base_year: t.baseYear,
     target_year: t.targetYear,
@@ -96,111 +100,85 @@ function dbToTarget(row: any): ReductionTarget {
   };
 }
 
-function companyToDb(c: CompanyInfo) {
-  return {
-    name: c.name,
-    cnpj: c.cnpj,
-    sector: c.sector,
-    consolidation_approach: c.consolidationApproach,
-    base_year: c.baseYear,
-    inventory_years: c.inventoryYears as unknown as Json,
-    responsible_person: c.responsiblePerson,
-    responsible_email: c.responsibleEmail,
-  };
-}
-
-function dbToCompany(row: any): CompanyInfo {
-  return {
-    name: row.name,
-    cnpj: row.cnpj,
-    sector: row.sector,
-    consolidationApproach: row.consolidation_approach,
-    baseYear: row.base_year,
-    inventoryYears: row.inventory_years as number[],
-    responsiblePerson: row.responsible_person,
-    responsibleEmail: row.responsible_email,
-  };
-}
-
 // ---- Hook ----
 
 export function useInventoryData() {
+  const { currentOrg, currentOrgId, refreshOrgs } = useOrganization();
+
   const [sources, setSources] = useState<EmissionSource[]>([]);
   const [actions, setActions] = useState<ReductionAction[]>([]);
   const [targets, setTargets] = useState<ReductionTarget[]>([]);
-  const [companyInfo, setCompanyInfo] = useState<CompanyInfo>(defaultCompanyInfo);
-  const [companyId, setCompanyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Load all data on mount
+  // Build companyInfo from current organization
+  const companyInfo: CompanyInfo = currentOrg
+    ? {
+        name: currentOrg.name,
+        cnpj: currentOrg.cnpj,
+        sector: currentOrg.sector,
+        consolidationApproach: currentOrg.consolidation_approach as CompanyInfo["consolidationApproach"],
+        baseYear: currentOrg.base_year,
+        inventoryYears: currentOrg.inventory_years,
+        responsiblePerson: currentOrg.responsible_person,
+        responsibleEmail: currentOrg.responsible_email,
+      }
+    : {
+        name: "",
+        cnpj: "",
+        sector: "",
+        consolidationApproach: "controle_operacional",
+        baseYear: new Date().getFullYear(),
+        inventoryYears: [],
+        responsiblePerson: "",
+        responsibleEmail: "",
+      };
+
   useEffect(() => {
+    if (!currentOrgId) {
+      setSources([]);
+      setActions([]);
+      setTargets([]);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
     async function load() {
       setLoading(true);
       try {
-        // Load sources
-        const { data: srcRows } = await supabase.from("emission_sources").select("*");
-        if (srcRows && srcRows.length > 0) {
-          setSources(srcRows.map(dbToSource));
-        } else {
-          // Seed defaults
-          const inserts = defaultEmissionSources.map(sourceToDb);
-          const { data: inserted } = await supabase.from("emission_sources").insert(inserts).select();
-          if (inserted) setSources(inserted.map(dbToSource));
-        }
-
-        // Load actions
-        const { data: actRows } = await supabase.from("reduction_actions").select("*");
-        if (actRows && actRows.length > 0) {
-          setActions(actRows.map(dbToAction));
-        } else {
-          const inserts = defaultReductionActions.map(actionToDb);
-          const { data: inserted } = await supabase.from("reduction_actions").insert(inserts).select();
-          if (inserted) setActions(inserted.map(dbToAction));
-        }
-
-        // Load targets
-        const { data: tgtRows } = await supabase.from("reduction_targets").select("*");
-        if (tgtRows && tgtRows.length > 0) {
-          setTargets(tgtRows.map(dbToTarget));
-        } else {
-          const inserts = defaultTargets.map(targetToDb);
-          const { data: inserted } = await supabase.from("reduction_targets").insert(inserts).select();
-          if (inserted) setTargets(inserted.map(dbToTarget));
-        }
-
-        // Load company info
-        const { data: compRows } = await supabase.from("company_info").select("*").limit(1);
-        if (compRows && compRows.length > 0) {
-          setCompanyInfo(dbToCompany(compRows[0]));
-          setCompanyId(compRows[0].id);
-        } else {
-          const { data: inserted } = await supabase.from("company_info").insert(companyToDb(defaultCompanyInfo)).select();
-          if (inserted && inserted[0]) {
-            setCompanyId(inserted[0].id);
-          }
-        }
+        const [{ data: srcRows }, { data: actRows }, { data: tgtRows }] = await Promise.all([
+          supabase.from("emission_sources").select("*").eq("organization_id", currentOrgId),
+          supabase.from("reduction_actions").select("*").eq("organization_id", currentOrgId),
+          supabase.from("reduction_targets").select("*").eq("organization_id", currentOrgId),
+        ]);
+        if (cancelled) return;
+        setSources((srcRows || []).map(dbToSource));
+        setActions((actRows || []).map(dbToAction));
+        setTargets((tgtRows || []).map(dbToTarget));
       } catch (err) {
         console.error("Error loading data:", err);
         toast({ title: "Erro ao carregar dados", variant: "destructive" });
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     load();
-  }, []);
+    return () => { cancelled = true; };
+  }, [currentOrgId]);
 
   // ---- Sources ----
   const addSource = useCallback(async (source: EmissionSource) => {
-    const { data, error } = await supabase.from("emission_sources").insert(sourceToDb(source)).select();
+    if (!currentOrgId) return;
+    const { data, error } = await supabase.from("emission_sources").insert(sourceToDb(source, currentOrgId)).select();
     if (error) { toast({ title: "Erro ao salvar fonte", variant: "destructive" }); return; }
     if (data) setSources(prev => [...prev, dbToSource(data[0])]);
-  }, []);
+  }, [currentOrgId]);
 
   const updateSource = useCallback(async (source: EmissionSource) => {
-    const { error } = await supabase.from("emission_sources").update(sourceToDb(source)).eq("id", source.id);
+    if (!currentOrgId) return;
+    const { error } = await supabase.from("emission_sources").update(sourceToDb(source, currentOrgId)).eq("id", source.id);
     if (error) { toast({ title: "Erro ao atualizar fonte", variant: "destructive" }); return; }
     setSources(prev => prev.map(s => s.id === source.id ? source : s));
-  }, []);
+  }, [currentOrgId]);
 
   const removeSource = useCallback(async (id: string) => {
     const { error } = await supabase.from("emission_sources").delete().eq("id", id);
@@ -210,16 +188,18 @@ export function useInventoryData() {
 
   // ---- Actions ----
   const addAction = useCallback(async (action: ReductionAction) => {
-    const { data, error } = await supabase.from("reduction_actions").insert(actionToDb(action)).select();
+    if (!currentOrgId) return;
+    const { data, error } = await supabase.from("reduction_actions").insert(actionToDb(action, currentOrgId)).select();
     if (error) { toast({ title: "Erro ao salvar ação", variant: "destructive" }); return; }
     if (data) setActions(prev => [...prev, dbToAction(data[0])]);
-  }, []);
+  }, [currentOrgId]);
 
   const updateAction = useCallback(async (action: ReductionAction) => {
-    const { error } = await supabase.from("reduction_actions").update(actionToDb(action)).eq("id", action.id);
+    if (!currentOrgId) return;
+    const { error } = await supabase.from("reduction_actions").update(actionToDb(action, currentOrgId)).eq("id", action.id);
     if (error) { toast({ title: "Erro ao atualizar ação", variant: "destructive" }); return; }
     setActions(prev => prev.map(a => a.id === action.id ? action : a));
-  }, []);
+  }, [currentOrgId]);
 
   const removeAction = useCallback(async (id: string) => {
     const { error } = await supabase.from("reduction_actions").delete().eq("id", id);
@@ -229,16 +209,18 @@ export function useInventoryData() {
 
   // ---- Targets ----
   const addTarget = useCallback(async (target: ReductionTarget) => {
-    const { data, error } = await supabase.from("reduction_targets").insert(targetToDb(target)).select();
+    if (!currentOrgId) return;
+    const { data, error } = await supabase.from("reduction_targets").insert(targetToDb(target, currentOrgId)).select();
     if (error) { toast({ title: "Erro ao salvar meta", variant: "destructive" }); return; }
     if (data) setTargets(prev => [...prev, dbToTarget(data[0])]);
-  }, []);
+  }, [currentOrgId]);
 
   const updateTarget = useCallback(async (target: ReductionTarget) => {
-    const { error } = await supabase.from("reduction_targets").update(targetToDb(target)).eq("id", target.id);
+    if (!currentOrgId) return;
+    const { error } = await supabase.from("reduction_targets").update(targetToDb(target, currentOrgId)).eq("id", target.id);
     if (error) { toast({ title: "Erro ao atualizar meta", variant: "destructive" }); return; }
     setTargets(prev => prev.map(t => t.id === target.id ? target : t));
-  }, []);
+  }, [currentOrgId]);
 
   const removeTarget = useCallback(async (id: string) => {
     const { error } = await supabase.from("reduction_targets").delete().eq("id", id);
@@ -246,14 +228,22 @@ export function useInventoryData() {
     setTargets(prev => prev.filter(t => t.id !== id));
   }, []);
 
-  // ---- Company Info ----
+  // ---- Company Info (= Organization) ----
   const saveCompanyInfo = useCallback(async (info: CompanyInfo) => {
-    if (companyId) {
-      const { error } = await supabase.from("company_info").update(companyToDb(info)).eq("id", companyId);
-      if (error) { toast({ title: "Erro ao salvar organização", variant: "destructive" }); return; }
-    }
-    setCompanyInfo(info);
-  }, [companyId]);
+    if (!currentOrgId) return;
+    const { error } = await supabase.from("organizations").update({
+      name: info.name,
+      cnpj: info.cnpj,
+      sector: info.sector,
+      consolidation_approach: info.consolidationApproach,
+      base_year: info.baseYear,
+      inventory_years: info.inventoryYears as unknown as Json,
+      responsible_person: info.responsiblePerson,
+      responsible_email: info.responsibleEmail,
+    }).eq("id", currentOrgId);
+    if (error) { toast({ title: "Erro ao salvar organização", variant: "destructive" }); return; }
+    await refreshOrgs();
+  }, [currentOrgId, refreshOrgs]);
 
   return {
     sources, actions, targets, companyInfo, loading,

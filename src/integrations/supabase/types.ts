@@ -14,48 +14,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      company_info: {
-        Row: {
-          base_year: number
-          cnpj: string
-          consolidation_approach: string
-          created_at: string
-          id: string
-          inventory_years: Json
-          name: string
-          responsible_email: string
-          responsible_person: string
-          sector: string
-          updated_at: string
-        }
-        Insert: {
-          base_year?: number
-          cnpj?: string
-          consolidation_approach?: string
-          created_at?: string
-          id?: string
-          inventory_years?: Json
-          name?: string
-          responsible_email?: string
-          responsible_person?: string
-          sector?: string
-          updated_at?: string
-        }
-        Update: {
-          base_year?: number
-          cnpj?: string
-          consolidation_approach?: string
-          created_at?: string
-          id?: string
-          inventory_years?: Json
-          name?: string
-          responsible_email?: string
-          responsible_person?: string
-          sector?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       emission_sources: {
         Row: {
           category_id: string
@@ -69,6 +27,7 @@ export type Database = {
           input_unit: string
           is_biomass: boolean
           methodology: string
+          organization_id: string
           scope: number
           source: string
           updated_at: string
@@ -86,6 +45,7 @@ export type Database = {
           input_unit?: string
           is_biomass?: boolean
           methodology?: string
+          organization_id: string
           scope: number
           source: string
           updated_at?: string
@@ -103,10 +63,140 @@ export type Database = {
           input_unit?: string
           is_biomass?: boolean
           methodology?: string
+          organization_id?: string
           scope?: number
           source?: string
           updated_at?: string
           years?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_emission_sources_org"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_invitations: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string | null
+          organization_id: string
+          role: Database["public"]["Enums"]["org_role"]
+          token: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          email: string
+          expires_at?: string
+          id?: string
+          invited_by?: string | null
+          organization_id: string
+          role?: Database["public"]["Enums"]["org_role"]
+          token?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          invited_by?: string | null
+          organization_id?: string
+          role?: Database["public"]["Enums"]["org_role"]
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_invitations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organization_members: {
+        Row: {
+          created_at: string
+          id: string
+          organization_id: string
+          role: Database["public"]["Enums"]["org_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          organization_id: string
+          role?: Database["public"]["Enums"]["org_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          organization_id?: string
+          role?: Database["public"]["Enums"]["org_role"]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_members_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organizations: {
+        Row: {
+          base_year: number
+          cnpj: string
+          consolidation_approach: string
+          created_at: string
+          created_by: string | null
+          id: string
+          inventory_years: Json
+          name: string
+          responsible_email: string
+          responsible_person: string
+          sector: string
+          updated_at: string
+        }
+        Insert: {
+          base_year?: number
+          cnpj?: string
+          consolidation_approach?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          inventory_years?: Json
+          name?: string
+          responsible_email?: string
+          responsible_person?: string
+          sector?: string
+          updated_at?: string
+        }
+        Update: {
+          base_year?: number
+          cnpj?: string
+          consolidation_approach?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          inventory_years?: Json
+          name?: string
+          responsible_email?: string
+          responsible_person?: string
+          sector?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -115,6 +205,7 @@ export type Database = {
           created_at: string
           description: string
           id: string
+          organization_id: string
           unit: string
           updated_at: string
           volume: number
@@ -124,6 +215,7 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
+          organization_id: string
           unit?: string
           updated_at?: string
           volume?: number
@@ -133,12 +225,21 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
+          organization_id?: string
           unit?: string
           updated_at?: string
           volume?: number
           year?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fk_production_data_org"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       reduction_actions: {
         Row: {
@@ -149,6 +250,7 @@ export type Database = {
           estimated_reduction: number
           id: string
           investment_brl: number
+          organization_id: string
           responsible: string
           scope: number
           status: string
@@ -163,6 +265,7 @@ export type Database = {
           estimated_reduction?: number
           id?: string
           investment_brl?: number
+          organization_id: string
           responsible?: string
           scope: number
           status?: string
@@ -177,13 +280,22 @@ export type Database = {
           estimated_reduction?: number
           id?: string
           investment_brl?: number
+          organization_id?: string
           responsible?: string
           scope?: number
           status?: string
           title?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fk_reduction_actions_org"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       reduction_targets: {
         Row: {
@@ -191,6 +303,7 @@ export type Database = {
           created_at: string
           id: string
           intensity_metric: string | null
+          organization_id: string
           reduction_percent: number
           scope: number
           target_year: number
@@ -202,6 +315,7 @@ export type Database = {
           created_at?: string
           id?: string
           intensity_metric?: string | null
+          organization_id: string
           reduction_percent: number
           scope: number
           target_year: number
@@ -213,11 +327,41 @@ export type Database = {
           created_at?: string
           id?: string
           intensity_metric?: string | null
+          organization_id?: string
           reduction_percent?: number
           scope?: number
           target_year?: number
           type?: string
           updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_reduction_targets_org"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
         }
         Relationships: []
       }
@@ -232,6 +376,7 @@ export type Database = {
           issue_date: string | null
           issuing_body: string
           notes: string
+          organization_id: string
           updated_at: string
         }
         Insert: {
@@ -244,6 +389,7 @@ export type Database = {
           issue_date?: string | null
           issuing_body?: string
           notes?: string
+          organization_id: string
           updated_at?: string
         }
         Update: {
@@ -256,19 +402,53 @@ export type Database = {
           issue_date?: string | null
           issuing_body?: string
           notes?: string
+          organization_id?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fk_verification_certs_org"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      accept_invitation: { Args: { _token: string }; Returns: string }
+      can_manage_org: {
+        Args: { _org_id: string; _user_id: string }
+        Returns: boolean
+      }
+      can_write_org: {
+        Args: { _org_id: string; _user_id: string }
+        Returns: boolean
+      }
+      has_app_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      is_org_member: {
+        Args: { _org_id: string; _user_id: string }
+        Returns: boolean
+      }
+      is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      org_role_of: {
+        Args: { _org_id: string; _user_id: string }
+        Returns: Database["public"]["Enums"]["org_role"]
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "super_admin"
+      org_role: "owner" | "admin" | "editor" | "viewer"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -395,6 +575,9 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["super_admin"],
+      org_role: ["owner", "admin", "editor", "viewer"],
+    },
   },
 } as const
