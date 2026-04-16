@@ -1,29 +1,37 @@
-import { useEffect, useState } from "react";
-import { Navigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
-import type { Session } from "@supabase/supabase-js";
+import { Navigate, useLocation } from "react-router-dom";
+import { useOrganization } from "@/contexts/OrganizationContext";
 
-export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+export default function ProtectedRoute({
+  children,
+  requireOrg = true,
+  requireSuperAdmin = false,
+}: {
+  children: React.ReactNode;
+  requireOrg?: boolean;
+  requireSuperAdmin?: boolean;
+}) {
+  const { session, loading, organizations, currentOrgId, isSuperAdmin } = useOrganization();
+  const location = useLocation();
 
-  useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-    });
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
-
-  if (session === undefined) {
-    return <div className="min-h-screen flex items-center justify-center text-muted-foreground">Carregando...</div>;
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-muted-foreground">
+        Carregando...
+      </div>
+    );
   }
 
   if (!session) {
-    return <Navigate to="/auth" replace />;
+    return <Navigate to="/auth" state={{ from: location.pathname }} replace />;
+  }
+
+  if (requireSuperAdmin && !isSuperAdmin) {
+    return <Navigate to="/" replace />;
+  }
+
+  if (requireOrg && !currentOrgId) {
+    // No org yet → send to selector
+    return <Navigate to="/select-org" replace />;
   }
 
   return <>{children}</>;

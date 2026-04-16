@@ -1,0 +1,176 @@
+import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import type { Session } from "@supabase/supabase-js";
+import { toast } from "@/hooks/use-toast";
+
+export type OrgRole = "owner" | "admin" | "editor" | "viewer";
+
+export interface Organization {
+  id: string;
+  name: string;
+  cnpj: string;
+  sector: string;
+  consolidation_approach: string;
+  base_year: number;
+  inventory_years: number[];
+  responsible_person: string;
+  responsible_email: string;
+  created_by: string | null;
+  role?: OrgRole; // user's role in this org (computed)
+}
+
+interface OrganizationContextValue {
+  session: Session | null;
+  loading: boolean;
+  isSuperAdmin: boolean;
+  organizations: Organization[];
+  currentOrg: Organization | null;
+  currentOrgId: string | null;
+  role: OrgRole | null;
+  canWrite: boolean;
+  canManage: boolean;
+  setCurrentOrg: (orgId: string) => void;
+  refreshOrgs: () => Promise<void>;
+  signOut: () => Promise<void>;
+}
+
+const OrganizationContext = createContext<OrganizationContextValue | null>(null);
+
+const STORAGE_KEY = "ghg.currentOrgId";
+
+export function OrganizationProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [currentOrgId, setCurrentOrgIdState] = useState<string | null>(
+    () => localStorage.getItem(STORAGE_KEY)
+  );
+
+  const setCurrentOrg = useCallback((orgId: string) => {
+    setCurrentOrgIdState(orgId);
+    localStorage.setItem(STORAGE_KEY, orgId);
+  }, []);
+
+  const loadOrgs = useCallback(async (userId: string) => {
+    // super admin?
+    const { data: roles } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userId);
+    const isAdmin = !!roles?.some(r => r.role === "super_admin");
+    setIsSuperAdmin(isAdmin);
+
+    // Load orgs the user can see (RLS filters automatically)
+    const { data: orgs, error } = await supabase
+      .from("organizations")
+      .select("*")
+      .order("name", { ascending: true });
+
+    if (error) {
+      console.error("Error loading organizations:", error);
+      setOrganizations([]);
+      return;
+    }
+
+    // Load membership roles
+    const { data: memberships } = await supabase
+      .from("organization_members")
+      .select("organization_id, role")
+      .eq("user_id", userId);
+
+    const roleMap = new Map<string, OrgRole>(
+      (memberships || []).map(m => [m.organization_id, m.role as OrgRole])
+    );
+
+    const enriched: Organization[] = (orgs || []).map(o => ({
+      ...o,
+      inventory_years: (o.inventory_years as number[]) || [],
+      role: isAdmin ? "owner" : roleMap.get(o.id),
+    }));
+
+    setOrganizations(enriched);
+
+    // Pick a current org if needed
+    if (enriched.length > 0) {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      const valid = stored && enriched.find(o => o.id === stored);
+      if (!valid) {
+        setCurrentOrg(enriched[0].id);
+      }
+    } else {
+      setCurrentOrgIdState(null);
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  }, [setCurrentOrg]);
+
+  const refreshOrgs = useCallback(async () => {
+    if (session?.user) await loadOrgs(session.user.id);
+  }, [session, loadOrgs]);
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession);
+      if (!newSession) {
+        setOrganizations([]);
+        setCurrentOrgIdState(null);
+        setIsSuperAdmin(false);
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    });
+
+    supabase.auth.getSession().then(async ({ data: { session: existing } }) => {
+      setSession(existing);
+      if (existing?.user) {
+        await loadOrgs(existing.user.id);
+      }
+      setLoading(false);
+    });
+
+    return () => subscription.unsubscribe();
+  }, [loadOrgs]);
+
+  // Refresh orgs when session changes (after login)
+  useEffect(() => {
+    if (session?.user) {
+      loadOrgs(session.user.id);
+    }
+  }, [session?.user?.id, loadOrgs]);
+
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut();
+    localStorage.removeItem(STORAGE_KEY);
+  }, []);
+
+  const currentOrg = organizations.find(o => o.id === currentOrgId) || null;
+  const role = currentOrg?.role || null;
+  const canWrite = isSuperAdmin || (role !== null && ["owner", "admin", "editor"].includes(role));
+  const canManage = isSuperAdmin || (role !== null && ["owner", "admin"].includes(role));
+
+  return (
+    <OrganizationContext.Provider
+      value={{
+        session,
+        loading,
+        isSuperAdmin,
+        organizations,
+        currentOrg,
+        currentOrgId,
+        role,
+        canWrite,
+        canManage,
+        setCurrentOrg,
+        refreshOrgs,
+        signOut,
+      }}
+    >
+      {children}
+    </OrganizationContext.Provider>
+  );
+}
+
+export function useOrganization() {
+  const ctx = useContext(OrganizationContext);
+  if (!ctx) throw new Error("useOrganization must be used inside OrganizationProvider");
+  return ctx;
+}
