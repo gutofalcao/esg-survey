@@ -194,10 +194,13 @@ export function exportInventoryPdf(data: ExportData) {
   doc.addPage();
   y = 20;
   doc.setFontSize(16);
-  doc.setTextColor(...GREEN);
+  doc.setTextColor(...DARK);
   doc.setFont("times", "bold");
-  doc.text("Resumo Executivo", 14, y);
-  y += 10;
+  doc.text("2. Resumo Executivo", 14, y);
+  doc.setDrawColor(...DARK);
+  doc.setLineWidth(0.4);
+  doc.line(14, y + 2, 196, y + 2);
+  y += 12;
 
   const years = companyInfo.inventoryYears.length ? companyInfo.inventoryYears : [...YEARS];
   const latestYear = years[years.length - 1];
