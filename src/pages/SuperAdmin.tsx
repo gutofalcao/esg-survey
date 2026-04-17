@@ -110,9 +110,21 @@ export default function SuperAdmin() {
     setAdminsLoading(false);
   };
 
+  const loadLogs = async () => {
+    setLogsLoading(true);
+    const { data } = await supabase
+      .from("audit_logs")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    setLogs((data || []) as AuditRow[]);
+    setLogsLoading(false);
+  };
+
   useEffect(() => {
     load();
     loadAdmins();
+    loadLogs();
     supabase.auth.getUser().then(({ data }) => setCurrentUserId(data.user?.id ?? null));
   }, []);
 
