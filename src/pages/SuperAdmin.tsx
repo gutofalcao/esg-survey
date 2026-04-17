@@ -3,11 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, Crown, Trash2, ArrowRight } from "lucide-react";
+import { ArrowLeft, Crown, Trash2, ArrowRight, ShieldPlus, ShieldOff } from "lucide-react";
 
 interface OrgRow {
   id: string;
@@ -18,11 +20,23 @@ interface OrgRow {
   member_count?: number;
 }
 
+interface AdminRow {
+  id: string;
+  user_id: string;
+  email: string;
+  created_at: string;
+}
+
 export default function SuperAdmin() {
   const navigate = useNavigate();
   const { setCurrentOrg, refreshOrgs } = useOrganization();
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
+  const [admins, setAdmins] = useState<AdminRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [adminsLoading, setAdminsLoading] = useState(true);
+  const [promoteEmail, setPromoteEmail] = useState("");
+  const [promoting, setPromoting] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -34,7 +48,18 @@ export default function SuperAdmin() {
     setLoading(false);
   };
 
-  useEffect(() => { load(); }, []);
+  const loadAdmins = async () => {
+    setAdminsLoading(true);
+    const { data, error } = await supabase.functions.invoke("manage-super-admin", { body: { action: "list" } });
+    if (!error && data?.admins) setAdmins(data.admins as AdminRow[]);
+    setAdminsLoading(false);
+  };
+
+  useEffect(() => {
+    load();
+    loadAdmins();
+    supabase.auth.getUser().then(({ data }) => setCurrentUserId(data.user?.id ?? null));
+  }, []);
 
   const handleEnter = (orgId: string) => {
     setCurrentOrg(orgId);
@@ -53,6 +78,36 @@ export default function SuperAdmin() {
     load();
   };
 
+  const handlePromote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!promoteEmail.trim()) return;
+    setPromoting(true);
+    const { data, error } = await supabase.functions.invoke("manage-super-admin", {
+      body: { action: "promote", email: promoteEmail.trim() },
+    });
+    setPromoting(false);
+    if (error || data?.error) {
+      toast({ title: "Erro ao promover", description: data?.error || error?.message, variant: "destructive" });
+      return;
+    }
+    toast({ title: "Usuário promovido a Super Admin" });
+    setPromoteEmail("");
+    loadAdmins();
+  };
+
+  const handleDemote = async (email: string) => {
+    if (!confirm(`Remover privilégios de Super Admin de ${email}?`)) return;
+    const { data, error } = await supabase.functions.invoke("manage-super-admin", {
+      body: { action: "demote", email },
+    });
+    if (error || data?.error) {
+      toast({ title: "Erro ao rebaixar", description: data?.error || error?.message, variant: "destructive" });
+      return;
+    }
+    toast({ title: "Privilégios removidos" });
+    loadAdmins();
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b bg-card/80 sticky top-0 z-10">
@@ -68,7 +123,7 @@ export default function SuperAdmin() {
         </div>
       </header>
 
-      <main className="container py-8 max-w-5xl">
+      <main className="container py-8 max-w-5xl space-y-6">
         <Card>
           <CardHeader><CardTitle className="text-base">Empresas cadastradas ({orgs.length})</CardTitle></CardHeader>
           <CardContent>
@@ -106,6 +161,80 @@ export default function SuperAdmin() {
                       </TableCell>
                     </TableRow>
                   ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Crown className="h-4 w-4 text-primary" /> Super Administradores ({admins.length})
+            </CardTitle>
+            <CardDescription>
+              Promova ou rebaixe usuários globais. O usuário precisa ter feito login pelo menos uma vez no sistema.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <form onSubmit={handlePromote} className="flex flex-col sm:flex-row gap-3">
+              <div className="flex-1 space-y-1.5">
+                <Label className="text-xs">E-mail do usuário</Label>
+                <Input
+                  type="email"
+                  value={promoteEmail}
+                  onChange={e => setPromoteEmail(e.target.value)}
+                  placeholder="usuario@empresa.com"
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs invisible sm:visible">.</Label>
+                <Button type="submit" disabled={promoting} className="gap-2 w-full sm:w-auto">
+                  <ShieldPlus className="h-4 w-4" />{promoting ? "Promovendo..." : "Promover"}
+                </Button>
+              </div>
+            </form>
+
+            {adminsLoading ? (
+              <p className="text-muted-foreground text-sm py-4 text-center">Carregando administradores...</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>E-mail</TableHead>
+                    <TableHead>Promovido em</TableHead>
+                    <TableHead className="w-20">Ação</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {admins.map(a => (
+                    <TableRow key={a.id}>
+                      <TableCell className="text-sm">
+                        {a.email}
+                        {a.user_id === currentUserId && <Badge variant="secondary" className="ml-2 text-[10px]">Você</Badge>}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {new Date(a.created_at).toLocaleDateString("pt-BR")}
+                      </TableCell>
+                      <TableCell>
+                        {a.user_id !== currentUserId && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 text-destructive"
+                            title="Rebaixar"
+                            onClick={() => handleDemote(a.email)}
+                          >
+                            <ShieldOff className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {admins.length === 0 && (
+                    <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground text-sm py-6">Nenhum super admin cadastrado.</TableCell></TableRow>
+                  )}
                 </TableBody>
               </Table>
             )}
