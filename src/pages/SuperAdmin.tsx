@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, Crown, Trash2, ArrowRight, ShieldPlus, ShieldOff } from "lucide-react";
+import { ArrowLeft, Crown, Trash2, ArrowRight, ShieldPlus, ShieldOff, Building2, Database, Cloud, Activity } from "lucide-react";
 
 interface OrgRow {
   id: string;
@@ -18,7 +18,13 @@ interface OrgRow {
   sector: string;
   created_at: string;
   member_count?: number;
+  source_count?: number;
+  total_emissions?: number; // tCO2e
+  last_activity?: string | null;
 }
+
+const fmtNum = (n: number) =>
+  n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
 interface AdminRow {
   id: string;
@@ -40,11 +46,41 @@ export default function SuperAdmin() {
 
   const load = async () => {
     setLoading(true);
-    const { data: orgsData } = await supabase.from("organizations").select("*").order("created_at", { ascending: false });
-    const { data: members } = await supabase.from("organization_members").select("organization_id");
+    const [{ data: orgsData }, { data: members }, { data: sources }] = await Promise.all([
+      supabase.from("organizations").select("*").order("created_at", { ascending: false }),
+      supabase.from("organization_members").select("organization_id"),
+      supabase.from("emission_sources").select("organization_id, years, updated_at"),
+    ]);
+
     const counts = new Map<string, number>();
     (members || []).forEach(m => counts.set(m.organization_id, (counts.get(m.organization_id) || 0) + 1));
-    setOrgs((orgsData || []).map(o => ({ ...o, member_count: counts.get(o.id) || 0 })));
+
+    const srcCounts = new Map<string, number>();
+    const emissions = new Map<string, number>(); // tCO2e
+    const lastActivity = new Map<string, string>();
+
+    (sources || []).forEach(s => {
+      srcCounts.set(s.organization_id, (srcCounts.get(s.organization_id) || 0) + 1);
+      // years is jsonb: { [year]: { activityData, emission } }
+      const years = (s.years || {}) as Record<string, { activityData?: number; emission?: number }>;
+      let total = 0;
+      Object.values(years).forEach(y => { total += Number(y?.emission ?? 0); });
+      // emission is stored in kgCO2e (per app convention) → convert to tCO2e
+      emissions.set(s.organization_id, (emissions.get(s.organization_id) || 0) + total / 1000);
+
+      const prev = lastActivity.get(s.organization_id);
+      if (!prev || (s.updated_at && s.updated_at > prev)) {
+        lastActivity.set(s.organization_id, s.updated_at);
+      }
+    });
+
+    setOrgs((orgsData || []).map(o => ({
+      ...o,
+      member_count: counts.get(o.id) || 0,
+      source_count: srcCounts.get(o.id) || 0,
+      total_emissions: emissions.get(o.id) || 0,
+      last_activity: lastActivity.get(o.id) || o.updated_at || null,
+    })));
     setLoading(false);
   };
 
@@ -124,9 +160,36 @@ export default function SuperAdmin() {
       </header>
 
       <main className="container py-8 max-w-5xl space-y-6">
+        {/* KPIs globais */}
+        {(() => {
+          const totalEmissions = orgs.reduce((s, o) => s + (o.total_emissions || 0), 0);
+          const totalSources = orgs.reduce((s, o) => s + (o.source_count || 0), 0);
+          const totalMembers = orgs.reduce((s, o) => s + (o.member_count || 0), 0);
+          const kpis = [
+            { label: "Empresas", value: orgs.length.toString(), Icon: Building2 },
+            { label: "Fontes cadastradas", value: fmtNum(totalSources), Icon: Database },
+            { label: "Emissões totais (tCO₂e)", value: fmtNum(totalEmissions), Icon: Cloud },
+            { label: "Membros ativos", value: fmtNum(totalMembers), Icon: Activity },
+          ];
+          return (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {kpis.map(k => (
+                <Card key={k.label}>
+                  <CardContent className="pt-5 pb-4">
+                    <div className="flex items-center gap-2 text-muted-foreground text-xs mb-1">
+                      <k.Icon className="h-3.5 w-3.5" />{k.label}
+                    </div>
+                    <div className="text-xl font-bold font-display">{k.value}</div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          );
+        })()}
+
         <Card>
           <CardHeader><CardTitle className="text-base">Empresas cadastradas ({orgs.length})</CardTitle></CardHeader>
-          <CardContent>
+          <CardContent className="overflow-x-auto">
             {loading ? (
               <p className="text-muted-foreground text-sm py-6 text-center">Carregando...</p>
             ) : (
@@ -134,21 +197,28 @@ export default function SuperAdmin() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Nome</TableHead>
-                    <TableHead>CNPJ</TableHead>
                     <TableHead>Setor</TableHead>
-                    <TableHead>Membros</TableHead>
-                    <TableHead>Criada em</TableHead>
-                    <TableHead className="w-32">Ações</TableHead>
+                    <TableHead className="text-right">Membros</TableHead>
+                    <TableHead className="text-right">Fontes</TableHead>
+                    <TableHead className="text-right">tCO₂e total</TableHead>
+                    <TableHead>Última atividade</TableHead>
+                    <TableHead className="w-24">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {orgs.map(org => (
                     <TableRow key={org.id}>
-                      <TableCell className="font-medium">{org.name || "(sem nome)"}</TableCell>
-                      <TableCell className="text-xs">{org.cnpj || "—"}</TableCell>
+                      <TableCell className="font-medium">
+                        {org.name || "(sem nome)"}
+                        {org.cnpj && <div className="text-[10px] text-muted-foreground font-mono">{org.cnpj}</div>}
+                      </TableCell>
                       <TableCell className="text-xs">{org.sector || "—"}</TableCell>
-                      <TableCell><Badge variant="secondary">{org.member_count}</Badge></TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{new Date(org.created_at).toLocaleDateString("pt-BR")}</TableCell>
+                      <TableCell className="text-right"><Badge variant="secondary">{org.member_count}</Badge></TableCell>
+                      <TableCell className="text-right"><Badge variant="outline">{org.source_count}</Badge></TableCell>
+                      <TableCell className="text-right font-mono text-xs">{fmtNum(org.total_emissions || 0)}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {org.last_activity ? new Date(org.last_activity).toLocaleDateString("pt-BR") : "—"}
+                      </TableCell>
                       <TableCell>
                         <div className="flex gap-1">
                           <Button size="icon" variant="ghost" className="h-8 w-8" title="Acessar" onClick={() => handleEnter(org.id)}>
