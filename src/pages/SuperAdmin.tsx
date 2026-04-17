@@ -18,7 +18,13 @@ interface OrgRow {
   sector: string;
   created_at: string;
   member_count?: number;
+  source_count?: number;
+  total_emissions?: number; // tCO2e
+  last_activity?: string | null;
 }
+
+const fmtNum = (n: number) =>
+  n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
 interface AdminRow {
   id: string;
