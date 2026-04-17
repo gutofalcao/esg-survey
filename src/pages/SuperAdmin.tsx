@@ -9,7 +9,24 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, Crown, Trash2, ArrowRight, ShieldPlus, ShieldOff, Building2, Database, Cloud, Activity } from "lucide-react";
+import { ArrowLeft, Crown, Trash2, ArrowRight, ShieldPlus, ShieldOff, Building2, Database, Cloud, Activity, History } from "lucide-react";
+
+interface AuditRow {
+  id: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  target_label: string | null;
+  actor_email: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+const ACTION_LABELS: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+  promote_super_admin: { label: "Promoção a Super Admin", variant: "default" },
+  demote_super_admin: { label: "Rebaixamento de Super Admin", variant: "secondary" },
+  delete_organization: { label: "Exclusão de empresa", variant: "destructive" },
+};
 
 interface OrgRow {
   id: string;
