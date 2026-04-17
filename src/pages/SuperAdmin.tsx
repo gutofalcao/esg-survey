@@ -175,6 +175,7 @@ export default function SuperAdmin() {
     }
     toast({ title: "Privilégios removidos" });
     loadAdmins();
+    loadLogs();
   };
 
   return (
