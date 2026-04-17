@@ -161,6 +161,7 @@ export default function SuperAdmin() {
     toast({ title: "Usuário promovido a Super Admin" });
     setPromoteEmail("");
     loadAdmins();
+    loadLogs();
   };
 
   const handleDemote = async (email: string) => {
