@@ -9,7 +9,24 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, Crown, Trash2, ArrowRight, ShieldPlus, ShieldOff, Building2, Database, Cloud, Activity } from "lucide-react";
+import { ArrowLeft, Crown, Trash2, ArrowRight, ShieldPlus, ShieldOff, Building2, Database, Cloud, Activity, History } from "lucide-react";
+
+interface AuditRow {
+  id: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  target_label: string | null;
+  actor_email: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+const ACTION_LABELS: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+  promote_super_admin: { label: "Promoção a Super Admin", variant: "default" },
+  demote_super_admin: { label: "Rebaixamento de Super Admin", variant: "secondary" },
+  delete_organization: { label: "Exclusão de empresa", variant: "destructive" },
+};
 
 interface OrgRow {
   id: string;
@@ -38,6 +55,8 @@ export default function SuperAdmin() {
   const { setCurrentOrg, refreshOrgs } = useOrganization();
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [admins, setAdmins] = useState<AdminRow[]>([]);
+  const [logs, setLogs] = useState<AuditRow[]>([]);
+  const [logsLoading, setLogsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [adminsLoading, setAdminsLoading] = useState(true);
   const [promoteEmail, setPromoteEmail] = useState("");
@@ -91,9 +110,21 @@ export default function SuperAdmin() {
     setAdminsLoading(false);
   };
 
+  const loadLogs = async () => {
+    setLogsLoading(true);
+    const { data } = await supabase
+      .from("audit_logs")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(100);
+    setLogs((data || []) as AuditRow[]);
+    setLogsLoading(false);
+  };
+
   useEffect(() => {
     load();
     loadAdmins();
+    loadLogs();
     supabase.auth.getUser().then(({ data }) => setCurrentUserId(data.user?.id ?? null));
   }, []);
 
@@ -112,6 +143,7 @@ export default function SuperAdmin() {
     toast({ title: "Empresa excluída" });
     await refreshOrgs();
     load();
+    loadLogs();
   };
 
   const handlePromote = async (e: React.FormEvent) => {
@@ -129,6 +161,7 @@ export default function SuperAdmin() {
     toast({ title: "Usuário promovido a Super Admin" });
     setPromoteEmail("");
     loadAdmins();
+    loadLogs();
   };
 
   const handleDemote = async (email: string) => {
@@ -142,6 +175,7 @@ export default function SuperAdmin() {
     }
     toast({ title: "Privilégios removidos" });
     loadAdmins();
+    loadLogs();
   };
 
   return (
@@ -304,6 +338,64 @@ export default function SuperAdmin() {
                   ))}
                   {admins.length === 0 && (
                     <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground text-sm py-6">Nenhum super admin cadastrado.</TableCell></TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <History className="h-4 w-4 text-primary" /> Log de auditoria
+            </CardTitle>
+            <CardDescription>
+              Últimos 100 eventos administrativos: promoções, rebaixamentos e exclusões. Visível apenas a Super Admins.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            {logsLoading ? (
+              <p className="text-muted-foreground text-sm py-4 text-center">Carregando...</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Quando</TableHead>
+                    <TableHead>Ação</TableHead>
+                    <TableHead>Alvo</TableHead>
+                    <TableHead>Por</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {logs.map(l => {
+                    const meta = ACTION_LABELS[l.action] ?? { label: l.action, variant: "outline" as const };
+                    const detailsText = l.details && Object.keys(l.details).length
+                      ? Object.entries(l.details)
+                          .filter(([, v]) => v !== null && v !== "" && v !== undefined)
+                          .map(([k, v]) => `${k}: ${v}`)
+                          .join(" · ")
+                      : "";
+                    return (
+                      <TableRow key={l.id}>
+                        <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                          {new Date(l.created_at).toLocaleString("pt-BR")}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={meta.variant}>{meta.label}</Badge>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <div className="font-medium">{l.target_label || l.target_id || "—"}</div>
+                          {detailsText && <div className="text-muted-foreground text-[10px]">{detailsText}</div>}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {l.actor_email || "—"}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                  {logs.length === 0 && (
+                    <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground text-sm py-6">Nenhum evento registrado ainda.</TableCell></TableRow>
                   )}
                 </TableBody>
               </Table>
