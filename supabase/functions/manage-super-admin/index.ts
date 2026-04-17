@@ -89,6 +89,15 @@ Deno.serve(async (req) => {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+      await admin.from("audit_logs").insert({
+        action: "promote_super_admin",
+        target_type: "user",
+        target_id: targetId,
+        target_label: email,
+        actor_id: user.id,
+        actor_email: user.email ?? null,
+        details: {},
+      });
       return new Response(JSON.stringify({ success: true, user_id: targetId }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -106,6 +115,15 @@ Deno.serve(async (req) => {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+      await admin.from("audit_logs").insert({
+        action: "demote_super_admin",
+        target_type: "user",
+        target_id: targetId,
+        target_label: email,
+        actor_id: user.id,
+        actor_email: user.email ?? null,
+        details: {},
+      });
       return new Response(JSON.stringify({ success: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
