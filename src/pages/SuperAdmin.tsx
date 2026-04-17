@@ -143,6 +143,7 @@ export default function SuperAdmin() {
     toast({ title: "Empresa excluída" });
     await refreshOrgs();
     load();
+    loadLogs();
   };
 
   const handlePromote = async (e: React.FormEvent) => {
