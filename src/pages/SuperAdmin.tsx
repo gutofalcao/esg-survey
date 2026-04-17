@@ -46,11 +46,41 @@ export default function SuperAdmin() {
 
   const load = async () => {
     setLoading(true);
-    const { data: orgsData } = await supabase.from("organizations").select("*").order("created_at", { ascending: false });
-    const { data: members } = await supabase.from("organization_members").select("organization_id");
+    const [{ data: orgsData }, { data: members }, { data: sources }] = await Promise.all([
+      supabase.from("organizations").select("*").order("created_at", { ascending: false }),
+      supabase.from("organization_members").select("organization_id"),
+      supabase.from("emission_sources").select("organization_id, years, updated_at"),
+    ]);
+
     const counts = new Map<string, number>();
     (members || []).forEach(m => counts.set(m.organization_id, (counts.get(m.organization_id) || 0) + 1));
-    setOrgs((orgsData || []).map(o => ({ ...o, member_count: counts.get(o.id) || 0 })));
+
+    const srcCounts = new Map<string, number>();
+    const emissions = new Map<string, number>(); // tCO2e
+    const lastActivity = new Map<string, string>();
+
+    (sources || []).forEach(s => {
+      srcCounts.set(s.organization_id, (srcCounts.get(s.organization_id) || 0) + 1);
+      // years is jsonb: { [year]: { activityData, emission } }
+      const years = (s.years || {}) as Record<string, { activityData?: number; emission?: number }>;
+      let total = 0;
+      Object.values(years).forEach(y => { total += Number(y?.emission ?? 0); });
+      // emission is stored in kgCO2e (per app convention) → convert to tCO2e
+      emissions.set(s.organization_id, (emissions.get(s.organization_id) || 0) + total / 1000);
+
+      const prev = lastActivity.get(s.organization_id);
+      if (!prev || (s.updated_at && s.updated_at > prev)) {
+        lastActivity.set(s.organization_id, s.updated_at);
+      }
+    });
+
+    setOrgs((orgsData || []).map(o => ({
+      ...o,
+      member_count: counts.get(o.id) || 0,
+      source_count: srcCounts.get(o.id) || 0,
+      total_emissions: emissions.get(o.id) || 0,
+      last_activity: lastActivity.get(o.id) || o.updated_at || null,
+    })));
     setLoading(false);
   };
 
