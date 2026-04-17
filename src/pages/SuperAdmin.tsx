@@ -55,6 +55,8 @@ export default function SuperAdmin() {
   const { setCurrentOrg, refreshOrgs } = useOrganization();
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [admins, setAdmins] = useState<AdminRow[]>([]);
+  const [logs, setLogs] = useState<AuditRow[]>([]);
+  const [logsLoading, setLogsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [adminsLoading, setAdminsLoading] = useState(true);
   const [promoteEmail, setPromoteEmail] = useState("");
