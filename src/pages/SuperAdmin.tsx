@@ -344,6 +344,64 @@ export default function SuperAdmin() {
             )}
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <History className="h-4 w-4 text-primary" /> Log de auditoria
+            </CardTitle>
+            <CardDescription>
+              Últimos 100 eventos administrativos: promoções, rebaixamentos e exclusões. Visível apenas a Super Admins.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            {logsLoading ? (
+              <p className="text-muted-foreground text-sm py-4 text-center">Carregando...</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Quando</TableHead>
+                    <TableHead>Ação</TableHead>
+                    <TableHead>Alvo</TableHead>
+                    <TableHead>Por</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {logs.map(l => {
+                    const meta = ACTION_LABELS[l.action] ?? { label: l.action, variant: "outline" as const };
+                    const detailsText = l.details && Object.keys(l.details).length
+                      ? Object.entries(l.details)
+                          .filter(([, v]) => v !== null && v !== "" && v !== undefined)
+                          .map(([k, v]) => `${k}: ${v}`)
+                          .join(" · ")
+                      : "";
+                    return (
+                      <TableRow key={l.id}>
+                        <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                          {new Date(l.created_at).toLocaleString("pt-BR")}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={meta.variant}>{meta.label}</Badge>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          <div className="font-medium">{l.target_label || l.target_id || "—"}</div>
+                          {detailsText && <div className="text-muted-foreground text-[10px]">{detailsText}</div>}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {l.actor_email || "—"}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                  {logs.length === 0 && (
+                    <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground text-sm py-6">Nenhum evento registrado ainda.</TableCell></TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
       </main>
     </div>
   );
