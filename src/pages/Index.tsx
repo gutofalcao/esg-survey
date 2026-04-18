@@ -19,6 +19,7 @@ import GenericScopeForm from "@/components/forms/GenericScopeForm";
 import PeriodMonitoringDashboard from "@/components/monitoring/PeriodMonitoringDashboard";
 import PeriodEntryForm from "@/components/monitoring/PeriodEntryForm";
 import MonitoringFrequencyConfig from "@/components/monitoring/MonitoringFrequencyConfig";
+import MonthlyTargetsManager from "@/components/monitoring/MonthlyTargetsManager";
 import { useInventoryData } from "@/hooks/useInventoryData";
 import { useProductionData } from "@/hooks/useProductionData";
 import { usePeriodMonitoring } from "@/hooks/usePeriodMonitoring";
@@ -199,9 +200,17 @@ const Index = () => {
               year={monitoringYear}
               sources={sources}
               entries={monitoring.entries}
+              targets={monitoring.targets}
               onUpsert={monitoring.upsertEntry}
               onSetStatus={monitoring.setEntryStatus}
               onDelete={monitoring.deleteEntry}
+            />
+            <MonthlyTargetsManager
+              year={monitoringYear}
+              targets={monitoring.targets}
+              entries={monitoring.entries}
+              onUpsertTarget={monitoring.upsertMonthlyTarget}
+              sourcesScopeMap={new Map(sources.map(s => [s.id, s.scope]))}
             />
             <MonitoringFrequencyConfig sources={sources} onChanged={() => window.location.reload()} />
           </TabsContent>
