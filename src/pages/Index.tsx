@@ -121,6 +121,7 @@ const Index = () => {
             <TabsTrigger value="scope2">Escopo 2</TabsTrigger>
             <TabsTrigger value="scope3">Escopo 3</TabsTrigger>
             <TabsTrigger value="inventory">Inventário</TabsTrigger>
+            <TabsTrigger value="monitoring">Monitoramento</TabsTrigger>
             <TabsTrigger value="performance">Desempenho</TabsTrigger>
             <TabsTrigger value="ecovadis">EcoVadis</TabsTrigger>
             <TabsTrigger value="targets">Metas & Acoes</TabsTrigger>
