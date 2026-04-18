@@ -26,6 +26,10 @@ const ACTION_LABELS: Record<string, { label: string; variant: "default" | "secon
   promote_super_admin: { label: "Promoção a Super Admin", variant: "default" },
   demote_super_admin: { label: "Rebaixamento de Super Admin", variant: "secondary" },
   delete_organization: { label: "Exclusão de empresa", variant: "destructive" },
+  create_organization: { label: "Criação de empresa", variant: "default" },
+  add_member: { label: "Adição de membro", variant: "default" },
+  change_member_role: { label: "Mudança de papel", variant: "secondary" },
+  remove_member: { label: "Remoção de membro", variant: "destructive" },
 };
 
 interface OrgRow {
