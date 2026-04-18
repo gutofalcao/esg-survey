@@ -41,6 +41,7 @@ function dbToSource(row: any): EmissionSource {
     years: row.years as Record<number, { activityData: number; emission: number }>,
     isBiomass: row.is_biomass,
     methodology: row.methodology,
+    monitoringFrequency: row.monitoring_frequency ?? "anual",
   };
 }
 
