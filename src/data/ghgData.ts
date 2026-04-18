@@ -92,6 +92,7 @@ export interface EmissionSource {
   }>;
   isBiomass: boolean;
   methodology: string;
+  monitoringFrequency?: "mensal" | "trimestral" | "anual";
 }
 
 // --- Ação de redução ---

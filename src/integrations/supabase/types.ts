@@ -63,6 +63,7 @@ export type Database = {
           input_unit: string
           is_biomass: boolean
           methodology: string
+          monitoring_frequency: string
           organization_id: string
           scope: number
           source: string
@@ -81,6 +82,7 @@ export type Database = {
           input_unit?: string
           is_biomass?: boolean
           methodology?: string
+          monitoring_frequency?: string
           organization_id: string
           scope: number
           source: string
@@ -99,6 +101,7 @@ export type Database = {
           input_unit?: string
           is_biomass?: boolean
           methodology?: string
+          monitoring_frequency?: string
           organization_id?: string
           scope?: number
           source?: string
@@ -114,6 +117,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      monthly_targets: {
+        Row: {
+          created_at: string
+          id: string
+          month: number
+          organization_id: string
+          scope: number | null
+          target_tco2e: number
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          month: number
+          organization_id: string
+          scope?: number | null
+          target_tco2e?: number
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          month?: number
+          organization_id?: string
+          scope?: number | null
+          target_tco2e?: number
+          updated_at?: string
+          year?: number
+        }
+        Relationships: []
       }
       organization_invitations: {
         Row: {
@@ -235,6 +271,77 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      period_entries: {
+        Row: {
+          activity_value: number
+          closed_at: string | null
+          closed_by: string | null
+          created_at: string
+          emission_kgco2e: number
+          id: string
+          notes: string
+          organization_id: string
+          period_index: number
+          period_type: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          source_id: string
+          status: string
+          submitted_at: string | null
+          submitted_by: string | null
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          activity_value?: number
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          emission_kgco2e?: number
+          id?: string
+          notes?: string
+          organization_id: string
+          period_index: number
+          period_type?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source_id: string
+          status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          activity_value?: number
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          emission_kgco2e?: number
+          id?: string
+          notes?: string
+          organization_id?: string
+          period_index?: number
+          period_type?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source_id?: string
+          status?: string
+          submitted_at?: string | null
+          submitted_by?: string | null
+          updated_at?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "period_entries_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "emission_sources"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       production_data: {
         Row: {

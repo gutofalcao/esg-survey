@@ -16,10 +16,14 @@ import MobileCombustionForm from "@/components/forms/MobileCombustionForm";
 import FugitiveEmissionsForm from "@/components/forms/FugitiveEmissionsForm";
 import ElectricityForm from "@/components/forms/ElectricityForm";
 import GenericScopeForm from "@/components/forms/GenericScopeForm";
+import PeriodMonitoringDashboard from "@/components/monitoring/PeriodMonitoringDashboard";
+import PeriodEntryForm from "@/components/monitoring/PeriodEntryForm";
+import MonitoringFrequencyConfig from "@/components/monitoring/MonitoringFrequencyConfig";
 import { useInventoryData } from "@/hooks/useInventoryData";
 import { useProductionData } from "@/hooks/useProductionData";
+import { usePeriodMonitoring } from "@/hooks/usePeriodMonitoring";
 import { supabase } from "@/integrations/supabase/client";
-import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award } from "lucide-react";
+import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportInventoryPdf } from "@/utils/exportPdf";
 import OrgSwitcher from "@/components/OrgSwitcher";
@@ -35,6 +39,10 @@ const Index = () => {
   } = useInventoryData();
 
   const { production, upsertProduction, removeProduction } = useProductionData();
+
+  const currentYear = new Date().getFullYear();
+  const [monitoringYear, setMonitoringYear] = useState<number>(currentYear);
+  const monitoring = usePeriodMonitoring(monitoringYear);
 
   const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource };
 
@@ -113,6 +121,7 @@ const Index = () => {
             <TabsTrigger value="scope2">Escopo 2</TabsTrigger>
             <TabsTrigger value="scope3">Escopo 3</TabsTrigger>
             <TabsTrigger value="inventory">Inventário</TabsTrigger>
+            <TabsTrigger value="monitoring">Monitoramento</TabsTrigger>
             <TabsTrigger value="performance">Desempenho</TabsTrigger>
             <TabsTrigger value="ecovadis">EcoVadis</TabsTrigger>
             <TabsTrigger value="targets">Metas & Acoes</TabsTrigger>
@@ -169,6 +178,32 @@ const Index = () => {
 
           <TabsContent value="inventory">
             <InventoryTable sources={sources} onUpdateSource={updateSource} onRemoveSource={removeSource} />
+          </TabsContent>
+
+          <TabsContent value="monitoring" className="space-y-6">
+            <div className="flex items-center gap-2 mb-2">
+              <CalendarClock className="h-5 w-5 text-primary" />
+              <h2 className="text-lg font-display font-bold">Monitoramento Periódico</h2>
+            </div>
+            <PeriodMonitoringDashboard
+              year={monitoringYear}
+              years={(companyInfo.inventoryYears && companyInfo.inventoryYears.length > 0)
+                ? companyInfo.inventoryYears
+                : [currentYear - 1, currentYear, currentYear + 1]}
+              onYearChange={setMonitoringYear}
+              sources={sources}
+              entries={monitoring.entries}
+              targets={monitoring.targets}
+            />
+            <PeriodEntryForm
+              year={monitoringYear}
+              sources={sources}
+              entries={monitoring.entries}
+              onUpsert={monitoring.upsertEntry}
+              onSetStatus={monitoring.setEntryStatus}
+              onDelete={monitoring.deleteEntry}
+            />
+            <MonitoringFrequencyConfig sources={sources} onChanged={() => window.location.reload()} />
           </TabsContent>
 
           <TabsContent value="performance" className="space-y-6">
