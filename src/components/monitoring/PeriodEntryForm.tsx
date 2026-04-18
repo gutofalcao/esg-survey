@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { EmissionSource } from "@/data/ghgData";
-import { PeriodEntry, PeriodType, periodCount, periodLabel } from "@/hooks/usePeriodMonitoring";
+import { PeriodEntry, PeriodType, periodCount, periodLabel, MonthlyTarget, MONTH_LABELS } from "@/hooks/usePeriodMonitoring";
 import { Save, Send, Lock, Unlock, Trash2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 
@@ -14,6 +14,7 @@ interface Props {
   year: number;
   sources: EmissionSource[];
   entries: PeriodEntry[];
+  targets?: MonthlyTarget[];
   onUpsert: (input: { source_id: string; period_type: PeriodType; period_index: number; activity_value: number; emission_kgco2e: number; notes?: string; status?: any }) => Promise<void>;
   onSetStatus: (id: string, status: "draft" | "review" | "closed") => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -25,7 +26,7 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
   closed: { label: "Fechado", cls: "bg-primary/15 text-primary" },
 };
 
-export default function PeriodEntryForm({ year, sources, entries, onUpsert, onSetStatus, onDelete }: Props) {
+export default function PeriodEntryForm({ year, sources, entries, targets = [], onUpsert, onSetStatus, onDelete }: Props) {
   const [sourceId, setSourceId] = useState<string>(sources[0]?.id ?? "");
   const source = sources.find(s => s.id === sourceId);
   const freq = (source as any)?.monitoringFrequency ?? "anual";
@@ -64,6 +65,37 @@ export default function PeriodEntryForm({ year, sources, entries, onUpsert, onSe
       notes: d.notes,
     });
     toast({ title: `${periodLabel(type, idx)} ${year} salvo` });
+
+    // Alerta de orçamento estourado (apenas mensal — meta é mensal)
+    if (type === "monthly" && source) {
+      const newTotal = entries
+        .filter(e => e.period_type === "monthly" && e.period_index === idx
+          && sources.find(s => s.id === e.source_id)?.scope === source.scope
+          && e.source_id !== source.id)
+        .reduce((acc, e) => acc + e.emission_kgco2e / 1000, 0)
+        + (isNaN(emission) ? 0 : emission) / 1000;
+      const scopeTarget = targets.find(t => t.month === idx && t.scope === source.scope)?.target_tco2e;
+      const totalTarget = targets.find(t => t.month === idx && t.scope === null)?.target_tco2e;
+      if (scopeTarget && newTotal > scopeTarget) {
+        toast({
+          title: `⚠️ Escopo ${source.scope} de ${MONTH_LABELS[idx - 1]} acima da meta`,
+          description: `Realizado ${newTotal.toFixed(2)} tCO₂e excede meta ${scopeTarget.toFixed(2)} tCO₂e (+${(((newTotal - scopeTarget) / scopeTarget) * 100).toFixed(1)}%)`,
+          variant: "destructive",
+        });
+      } else if (totalTarget) {
+        const allMonthly = entries
+          .filter(e => e.period_type === "monthly" && e.period_index === idx && e.source_id !== source.id)
+          .reduce((acc, e) => acc + e.emission_kgco2e / 1000, 0)
+          + (isNaN(emission) ? 0 : emission) / 1000;
+        if (allMonthly > totalTarget) {
+          toast({
+            title: `⚠️ ${MONTH_LABELS[idx - 1]} acima da meta total`,
+            description: `Realizado ${allMonthly.toFixed(2)} tCO₂e excede meta ${totalTarget.toFixed(2)} tCO₂e`,
+            variant: "destructive",
+          });
+        }
+      }
+    }
   };
 
   if (sources.length === 0) {
