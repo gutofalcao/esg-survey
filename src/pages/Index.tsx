@@ -40,6 +40,10 @@ const Index = () => {
 
   const { production, upsertProduction, removeProduction } = useProductionData();
 
+  const currentYear = new Date().getFullYear();
+  const [monitoringYear, setMonitoringYear] = useState<number>(currentYear);
+  const monitoring = usePeriodMonitoring(monitoringYear);
+
   const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource };
 
   const { currentOrgId } = useOrganization();
