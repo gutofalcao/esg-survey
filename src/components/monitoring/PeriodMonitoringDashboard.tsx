@@ -6,7 +6,7 @@ import { Progress } from "@/components/ui/progress";
 import { Calendar, AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import { EmissionSource } from "@/data/ghgData";
 import { MONTH_LABELS, PeriodEntry, MonthlyTarget, periodCount } from "@/hooks/usePeriodMonitoring";
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend, ReferenceLine } from "recharts";
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
 
 interface Props {
   year: number;
@@ -58,13 +58,13 @@ export default function PeriodMonitoringDashboard({ year, years, onYearChange, s
   }));
 
   // Coverage: % of (source × period) cells filled
-  const totalCells = filteredSources.reduce((acc, s) => {
+  const totalCells: number = filteredSources.reduce((acc, s) => {
     const f = (s as any).monitoringFrequency ?? "anual";
     const type = f === "mensal" ? "monthly" : f === "trimestral" ? "quarterly" : "annual";
     return acc + periodCount(type as any);
   }, 0);
   const filledCells = filteredEntries.length;
-  const coverage = totalCells === 0 ? 0 : Math.round((filledCells / totalCells) * 100);
+  const coverage = totalCells <= 0 ? 0 : Math.round((filledCells / totalCells) * 100);
 
   const overBudget = chartData.filter(d => d.Meta > 0 && d.Realizado > d.Meta);
   const draftCount = filteredEntries.filter(e => e.status === "draft").length;
