@@ -180,6 +180,32 @@ const Index = () => {
             <InventoryTable sources={sources} onUpdateSource={updateSource} onRemoveSource={removeSource} />
           </TabsContent>
 
+          <TabsContent value="monitoring" className="space-y-6">
+            <div className="flex items-center gap-2 mb-2">
+              <CalendarClock className="h-5 w-5 text-primary" />
+              <h2 className="text-lg font-display font-bold">Monitoramento Periódico</h2>
+            </div>
+            <PeriodMonitoringDashboard
+              year={monitoringYear}
+              years={(companyInfo.inventoryYears && companyInfo.inventoryYears.length > 0)
+                ? companyInfo.inventoryYears
+                : [currentYear - 1, currentYear, currentYear + 1]}
+              onYearChange={setMonitoringYear}
+              sources={sources}
+              entries={monitoring.entries}
+              targets={monitoring.targets}
+            />
+            <PeriodEntryForm
+              year={monitoringYear}
+              sources={sources}
+              entries={monitoring.entries}
+              onUpsert={monitoring.upsertEntry}
+              onSetStatus={monitoring.setEntryStatus}
+              onDelete={monitoring.deleteEntry}
+            />
+            <MonitoringFrequencyConfig sources={sources} onChanged={() => window.location.reload()} />
+          </TabsContent>
+
           <TabsContent value="performance" className="space-y-6">
             <ProductionDataForm
               production={production}
