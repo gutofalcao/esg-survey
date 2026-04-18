@@ -161,9 +161,9 @@ export default function PeriodMonitoringDashboard({ year, years, onYearChange, s
           {filteredSources.map(s => {
             const f = (s as any).monitoringFrequency ?? "anual";
             const type = f === "mensal" ? "monthly" : f === "trimestral" ? "quarterly" : "annual";
-            const expected = periodCount(type as any);
+            const expected: number = periodCount(type as any);
             const filled = filteredEntries.filter(e => e.source_id === s.id).length;
-            const pct = expected === 0 ? 0 : Math.round((filled / expected) * 100);
+            const pct = expected <= 0 ? 0 : Math.round((filled / expected) * 100);
             return (
               <div key={s.id} className="flex items-center gap-3 text-sm border-b border-border pb-2 last:border-0">
                 <Badge variant="outline" className="shrink-0">E{s.scope}</Badge>
