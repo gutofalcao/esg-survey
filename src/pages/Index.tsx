@@ -116,18 +116,20 @@ const Index = () => {
         <EmissionsSummary sources={sources} />
 
         <Tabs defaultValue="overview" className="space-y-6">
-          <TabsList className="flex-wrap h-auto gap-1">
-            <TabsTrigger value="overview">Visão Geral</TabsTrigger>
-            <TabsTrigger value="scope1">Escopo 1</TabsTrigger>
-            <TabsTrigger value="scope2">Escopo 2</TabsTrigger>
-            <TabsTrigger value="scope3">Escopo 3</TabsTrigger>
-            <TabsTrigger value="inventory">Inventário</TabsTrigger>
-            <TabsTrigger value="monitoring">Monitoramento</TabsTrigger>
-            <TabsTrigger value="performance">Desempenho</TabsTrigger>
-            <TabsTrigger value="ecovadis">EcoVadis</TabsTrigger>
-            <TabsTrigger value="targets">Metas & Acoes</TabsTrigger>
-            <TabsTrigger value="company">Organizacao</TabsTrigger>
-          </TabsList>
+          <div className="sticky top-[72px] z-10 -mx-4 px-4 py-2 bg-background/85 backdrop-blur-sm border-b border-border">
+            <TabsList className="flex-wrap h-auto gap-1">
+              <TabsTrigger value="overview">Visão Geral</TabsTrigger>
+              <TabsTrigger value="scope1">Escopo 1</TabsTrigger>
+              <TabsTrigger value="scope2">Escopo 2</TabsTrigger>
+              <TabsTrigger value="scope3">Escopo 3</TabsTrigger>
+              <TabsTrigger value="inventory">Inventário</TabsTrigger>
+              <TabsTrigger value="monitoring">Monitoramento</TabsTrigger>
+              <TabsTrigger value="performance">Desempenho</TabsTrigger>
+              <TabsTrigger value="ecovadis">EcoVadis</TabsTrigger>
+              <TabsTrigger value="targets">Metas & Acoes</TabsTrigger>
+              <TabsTrigger value="company">Organizacao</TabsTrigger>
+            </TabsList>
+          </div>
 
           <TabsContent value="overview" className="space-y-6">
             <EmissionsChart sources={sources} />
