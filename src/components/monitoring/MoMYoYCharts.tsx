@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { TrendingDown, TrendingUp, Minus } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { TrendingDown, TrendingUp, Minus, CalendarRange } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { EmissionSource } from "@/data/ghgData";
@@ -13,10 +14,9 @@ import {
 interface Props {
   year: number;
   sources: EmissionSource[];
-  entries: PeriodEntry[]; // current year entries (already loaded)
+  entries: PeriodEntry[];
 }
 
-// Distribute an entry across 12 months (in tCO2e)
 function distributeEntry(e: PeriodEntry, arr: number[]) {
   const t = e.emission_kgco2e / 1000;
   if (e.period_type === "monthly") arr[e.period_index - 1] += t;
@@ -58,6 +58,8 @@ function TrendBadge({ value }: { value: number }) {
 export default function MoMYoYCharts({ year, sources, entries }: Props) {
   const { currentOrgId } = useOrganization();
   const [prevYearEntries, setPrevYearEntries] = useState<PeriodEntry[]>([]);
+  const [scopeFilter, setScopeFilter] = useState<"all" | "1" | "2" | "3">("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
 
   useEffect(() => {
     if (!currentOrgId) { setPrevYearEntries([]); return; }
@@ -71,10 +73,43 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
     })();
   }, [currentOrgId, year]);
 
+  // Reset category if scope filter excludes it
+  useEffect(() => { setCategoryFilter("all"); }, [scopeFilter]);
+
+  const availableCategories = useMemo(() => {
+    const inScope = scopeFilter === "all" ? sources : sources.filter(s => s.scope === Number(scopeFilter));
+    const set = new Map<string, string>();
+    inScope.forEach(s => { if (!set.has(s.categoryId)) set.set(s.categoryId, s.categoryId); });
+    return Array.from(set.keys()).sort();
+  }, [sources, scopeFilter]);
+
+  const scopesToShow = scopeFilter === "all" ? ([1, 2, 3] as const) : ([Number(scopeFilter)] as const);
+
+  const filteredSources = useMemo(() => {
+    return sources.filter(s =>
+      (scopeFilter === "all" || s.scope === Number(scopeFilter)) &&
+      (categoryFilter === "all" || s.categoryId === categoryFilter)
+    );
+  }, [sources, scopeFilter, categoryFilter]);
+
+  // YTD: months 0..lastFilledIdx of current year vs same months of previous year
+  const ytd = useMemo(() => {
+    const ids = new Set(filteredSources.map(s => s.id));
+    const curr = buildMonthly(entries, ids);
+    const prev = buildMonthly(prevYearEntries, ids);
+    const lastIdx = (() => {
+      for (let i = 11; i >= 0; i--) if (curr[i] > 0) return i;
+      return -1;
+    })();
+    if (lastIdx < 0) return { totalCurr: 0, totalPrev: 0, change: 0, lastIdx: -1 };
+    const totalCurr = curr.slice(0, lastIdx + 1).reduce((a, b) => a + b, 0);
+    const totalPrev = prev.slice(0, lastIdx + 1).reduce((a, b) => a + b, 0);
+    return { totalCurr, totalPrev, change: pctChange(totalCurr, totalPrev), lastIdx };
+  }, [entries, prevYearEntries, filteredSources]);
+
   const perScope = useMemo(() => {
-    const scopes = [1, 2, 3] as const;
-    return scopes.map(scope => {
-      const ids = new Set(sources.filter(s => s.scope === scope).map(s => s.id));
+    return scopesToShow.map(scope => {
+      const ids = new Set(filteredSources.filter(s => s.scope === scope).map(s => s.id));
       const curr = buildMonthly(entries, ids);
       const prev = buildMonthly(prevYearEntries, ids);
 
@@ -100,17 +135,67 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
 
       return { scope, data, totalCurr, totalPrev, yoyTotal, momLast, lastIdx };
     });
-  }, [entries, prevYearEntries, sources, year]);
+  }, [entries, prevYearEntries, filteredSources, year, scopesToShow]);
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <div>
+          <label className="text-xs text-muted-foreground">Escopo (MoM/YoY)</label>
+          <Select value={scopeFilter} onValueChange={v => setScopeFilter(v as any)}>
+            <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos</SelectItem>
+              <SelectItem value="1">Escopo 1</SelectItem>
+              <SelectItem value="2">Escopo 2</SelectItem>
+              <SelectItem value="3">Escopo 3</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Categoria</label>
+          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+            <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas</SelectItem>
+              {availableCategories.map(c => (
+                <SelectItem key={c} value={c}>{c}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <CalendarRange className="h-4 w-4 text-primary" />
+            YTD (acumulado até {ytd.lastIdx >= 0 ? MONTH_LABELS[ytd.lastIdx] : "—"})
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-6">
+          <div>
+            <div className="text-2xl font-display font-bold">
+              {ytd.totalCurr.toFixed(2)} <span className="text-xs text-muted-foreground font-normal">tCO₂e ({year})</span>
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              {year - 1} mesmo período: {ytd.totalPrev.toFixed(2)} tCO₂e
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">Variação YTD:</span>
+            <TrendBadge value={ytd.change} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className={`grid gap-3 ${scopesToShow.length === 1 ? "" : "md:grid-cols-3"}`}>
         {perScope.map(p => (
           <Card key={p.scope}>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm flex items-center justify-between">
                 <span>Escopo {p.scope}</span>
-                <Badge variant="outline">YoY <TrendBadge value={p.yoyTotal} /></Badge>
+                <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">YoY <TrendBadge value={p.yoyTotal} /></span>
               </CardTitle>
             </CardHeader>
             <CardContent>
