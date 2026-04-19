@@ -42,7 +42,6 @@ function pctChange(curr: number, prev: number) {
 
 function TrendBadge({ value }: { value: number }) {
   const Icon = value > 0.5 ? TrendingUp : value < -0.5 ? TrendingDown : Minus;
-  const tone = value > 0.5 ? "destructive" : value < -0.5 ? "default" : "secondary";
   const cls = value > 0.5
     ? "bg-destructive/10 text-destructive border-destructive/20"
     : value < -0.5
@@ -72,9 +71,8 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
     })();
   }, [currentOrgId, year]);
 
-  const scopes = [1, 2, 3] as const;
-
   const perScope = useMemo(() => {
+    const scopes = [1, 2, 3] as const;
     return scopes.map(scope => {
       const ids = new Set(sources.filter(s => s.scope === scope).map(s => s.id));
       const curr = buildMonthly(entries, ids);
