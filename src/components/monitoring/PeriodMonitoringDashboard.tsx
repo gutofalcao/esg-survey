@@ -7,6 +7,7 @@ import { Calendar, AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import { EmissionSource } from "@/data/ghgData";
 import { MONTH_LABELS, PeriodEntry, MonthlyTarget, periodCount } from "@/hooks/usePeriodMonitoring";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
+import MoMYoYCharts from "./MoMYoYCharts";
 
 interface Props {
   year: number;
@@ -178,6 +179,8 @@ export default function PeriodMonitoringDashboard({ year, years, onYearChange, s
           })}
         </CardContent>
       </Card>
+
+      <MoMYoYCharts year={year} sources={sources} entries={entries} />
     </div>
   );
 }
