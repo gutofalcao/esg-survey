@@ -102,11 +102,24 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
       for (let i = 11; i >= 0; i--) if (curr[i] > 0) return i;
       return -1;
     })();
-    if (lastIdx < 0) return { totalCurr: 0, totalPrev: 0, change: 0, lastIdx: -1 };
-    const totalCurr = curr.slice(0, lastIdx + 1).reduce((a, b) => a + b, 0);
-    const totalPrev = prev.slice(0, lastIdx + 1).reduce((a, b) => a + b, 0);
-    return { totalCurr, totalPrev, change: pctChange(totalCurr, totalPrev), lastIdx };
-  }, [entries, prevYearEntries, filteredSources]);
+    // cumulative arrays for sparkline (full 12 months)
+    const cumCurr: number[] = [];
+    const cumPrev: number[] = [];
+    let accC = 0, accP = 0;
+    for (let i = 0; i < 12; i++) {
+      accC += curr[i]; accP += prev[i];
+      cumCurr.push(accC); cumPrev.push(accP);
+    }
+    const sparkData = MONTH_LABELS.map((m, i) => ({
+      month: m,
+      [`${year}`]: i <= (lastIdx < 0 ? -1 : lastIdx) ? Number(cumCurr[i].toFixed(3)) : null,
+      [`${year - 1}`]: Number(cumPrev[i].toFixed(3)),
+    }));
+    if (lastIdx < 0) return { totalCurr: 0, totalPrev: 0, change: 0, lastIdx: -1, sparkData, currentValue: 0 };
+    const totalCurr = cumCurr[lastIdx];
+    const totalPrev = cumPrev[lastIdx];
+    return { totalCurr, totalPrev, change: pctChange(totalCurr, totalPrev), lastIdx, sparkData, currentValue: cumCurr[lastIdx] };
+  }, [entries, prevYearEntries, filteredSources, year]);
 
   const perScope = useMemo(() => {
     return scopesToShow.map(scope => {
