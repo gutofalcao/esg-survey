@@ -187,18 +187,61 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
             YTD (acumulado até {ytd.lastIdx >= 0 ? MONTH_LABELS[ytd.lastIdx] : "—"})
           </CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-6">
-          <div>
-            <div className="text-2xl font-display font-bold">
-              {ytd.totalCurr.toFixed(2)} <span className="text-xs text-muted-foreground font-normal">tCO₂e ({year})</span>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center gap-6">
+            <div>
+              <div className="text-2xl font-display font-bold">
+                {ytd.totalCurr.toFixed(2)} <span className="text-xs text-muted-foreground font-normal">tCO₂e ({year})</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                {year - 1} mesmo período: {ytd.totalPrev.toFixed(2)} tCO₂e
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              {year - 1} mesmo período: {ytd.totalPrev.toFixed(2)} tCO₂e
-            </p>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">Variação YTD:</span>
+              <TrendBadge value={ytd.change} />
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">Variação YTD:</span>
-            <TrendBadge value={ytd.change} />
+          <div className="h-24 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={ytd.sparkData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                <XAxis dataKey="month" tick={{ fontSize: 10 }} interval={0} axisLine={false} tickLine={false} />
+                <YAxis hide domain={[0, "auto"]} />
+                <Tooltip
+                  formatter={(v: number) => v == null ? ["—", ""] : [`${v.toFixed(2)} tCO₂e`, ""]}
+                  labelClassName="text-xs"
+                  contentStyle={{ fontSize: 11 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey={`${year - 1}`}
+                  stroke="hsl(var(--muted-foreground))"
+                  strokeWidth={1.5}
+                  strokeDasharray="3 3"
+                  dot={false}
+                  isAnimationActive={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey={`${year}`}
+                  stroke="hsl(var(--primary))"
+                  strokeWidth={2}
+                  dot={false}
+                  isAnimationActive={false}
+                  connectNulls={false}
+                />
+                {ytd.lastIdx >= 0 && (
+                  <ReferenceDot
+                    x={MONTH_LABELS[ytd.lastIdx]}
+                    y={ytd.currentValue}
+                    r={5}
+                    fill="hsl(var(--primary))"
+                    stroke="hsl(var(--background))"
+                    strokeWidth={2}
+                  />
+                )}
+              </LineChart>
+            </ResponsiveContainer>
           </div>
         </CardContent>
       </Card>
