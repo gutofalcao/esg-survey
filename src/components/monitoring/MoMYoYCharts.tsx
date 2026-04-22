@@ -253,7 +253,7 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
                   formatter={(v: number | null, name: string) =>
                     v == null
                       ? ["sem dados", `${name}`]
-                      : [`${v.toFixed(2)} tCO₂e`, `${name}`]
+                      : [formatTco2e(v), `${name}`]
                   }
                 />
                 <Line
