@@ -61,6 +61,17 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
   const [prevYearEntries, setPrevYearEntries] = useState<PeriodEntry[]>([]);
   const [scopeFilter, setScopeFilter] = useState<"all" | "1" | "2" | "3">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [decimals, setDecimals] = useState<number>(2);
+  const [useThousands, setUseThousands] = useState<boolean>(true);
+
+  const formatTco2e = (v: number) => {
+    const formatter = new Intl.NumberFormat("pt-BR", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+      useGrouping: useThousands,
+    });
+    return `${formatter.format(v)} tCO₂e`;
+  };
 
   useEffect(() => {
     if (!currentOrgId) { setPrevYearEntries([]); return; }
@@ -178,6 +189,27 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
             </SelectContent>
           </Select>
         </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Casas decimais (YTD)</label>
+          <Select value={String(decimals)} onValueChange={v => setDecimals(Number(v))}>
+            <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {[0, 1, 2, 3, 4].map(n => (
+                <SelectItem key={n} value={String(n)}>{n} casas</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Separador milhar</label>
+          <Select value={useThousands ? "yes" : "no"} onValueChange={v => setUseThousands(v === "yes")}>
+            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="yes">1.234,56</SelectItem>
+              <SelectItem value="no">1234,56</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       <Card>
@@ -191,10 +223,10 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
           <div className="flex flex-wrap items-center gap-6">
             <div>
               <div className="text-2xl font-display font-bold">
-                {ytd.totalCurr.toFixed(2)} <span className="text-xs text-muted-foreground font-normal">tCO₂e ({year})</span>
+                {formatTco2e(ytd.totalCurr)} <span className="text-xs text-muted-foreground font-normal">({year})</span>
               </div>
               <p className="text-xs text-muted-foreground mt-1">
-                {year - 1} mesmo período: {ytd.totalPrev.toFixed(2)} tCO₂e
+                {year - 1} mesmo período: {formatTco2e(ytd.totalPrev)}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -221,7 +253,7 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
                   formatter={(v: number | null, name: string) =>
                     v == null
                       ? ["sem dados", `${name}`]
-                      : [`${v.toFixed(2)} tCO₂e`, `${name}`]
+                      : [formatTco2e(v), `${name}`]
                   }
                 />
                 <Line
