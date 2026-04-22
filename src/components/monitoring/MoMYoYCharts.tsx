@@ -208,9 +208,21 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
                 <XAxis dataKey="month" tick={{ fontSize: 10 }} interval={0} axisLine={false} tickLine={false} />
                 <YAxis hide domain={[0, "auto"]} />
                 <Tooltip
-                  formatter={(v: number) => v == null ? ["—", ""] : [`${v.toFixed(2)} tCO₂e`, ""]}
-                  labelClassName="text-xs"
-                  contentStyle={{ fontSize: 11 }}
+                  cursor={{ stroke: "hsl(var(--muted-foreground))", strokeWidth: 1, strokeDasharray: "2 2" }}
+                  contentStyle={{
+                    fontSize: 11,
+                    backgroundColor: "hsl(var(--popover))",
+                    border: "1px solid hsl(var(--border))",
+                    borderRadius: 6,
+                    color: "hsl(var(--popover-foreground))",
+                  }}
+                  labelStyle={{ fontWeight: 600, marginBottom: 2 }}
+                  labelFormatter={(label: string) => `${label} — acumulado`}
+                  formatter={(v: number | null, name: string) =>
+                    v == null
+                      ? ["sem dados", `${name}`]
+                      : [`${v.toFixed(2)} tCO₂e`, `${name}`]
+                  }
                 />
                 <Line
                   type="monotone"
