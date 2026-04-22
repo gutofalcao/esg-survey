@@ -61,6 +61,17 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
   const [prevYearEntries, setPrevYearEntries] = useState<PeriodEntry[]>([]);
   const [scopeFilter, setScopeFilter] = useState<"all" | "1" | "2" | "3">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [decimals, setDecimals] = useState<number>(2);
+  const [useThousands, setUseThousands] = useState<boolean>(true);
+
+  const formatTco2e = (v: number) => {
+    const formatter = new Intl.NumberFormat("pt-BR", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+      useGrouping: useThousands,
+    });
+    return `${formatter.format(v)} tCO₂e`;
+  };
 
   useEffect(() => {
     if (!currentOrgId) { setPrevYearEntries([]); return; }
