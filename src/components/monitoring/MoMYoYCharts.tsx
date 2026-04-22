@@ -226,7 +226,7 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
                 {formatTco2e(ytd.totalCurr)} <span className="text-xs text-muted-foreground font-normal">({year})</span>
               </div>
               <p className="text-xs text-muted-foreground mt-1">
-                {year - 1} mesmo período: {ytd.totalPrev.toFixed(2)} tCO₂e
+                {year - 1} mesmo período: {formatTco2e(ytd.totalPrev)}
               </p>
             </div>
             <div className="flex items-center gap-2">
