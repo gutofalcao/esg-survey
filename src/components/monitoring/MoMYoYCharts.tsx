@@ -189,6 +189,27 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
             </SelectContent>
           </Select>
         </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Casas decimais (YTD)</label>
+          <Select value={String(decimals)} onValueChange={v => setDecimals(Number(v))}>
+            <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {[0, 1, 2, 3, 4].map(n => (
+                <SelectItem key={n} value={String(n)}>{n} casas</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <label className="text-xs text-muted-foreground">Separador milhar</label>
+          <Select value={useThousands ? "yes" : "no"} onValueChange={v => setUseThousands(v === "yes")}>
+            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="yes">1.234,56</SelectItem>
+              <SelectItem value="no">1234,56</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       <Card>
@@ -202,7 +223,7 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
           <div className="flex flex-wrap items-center gap-6">
             <div>
               <div className="text-2xl font-display font-bold">
-                {ytd.totalCurr.toFixed(2)} <span className="text-xs text-muted-foreground font-normal">tCO₂e ({year})</span>
+                {formatTco2e(ytd.totalCurr)} <span className="text-xs text-muted-foreground font-normal">({year})</span>
               </div>
               <p className="text-xs text-muted-foreground mt-1">
                 {year - 1} mesmo período: {ytd.totalPrev.toFixed(2)} tCO₂e
