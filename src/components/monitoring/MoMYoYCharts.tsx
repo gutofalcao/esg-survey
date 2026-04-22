@@ -9,6 +9,7 @@ import { EmissionSource } from "@/data/ghgData";
 import { MONTH_LABELS, PeriodEntry } from "@/hooks/usePeriodMonitoring";
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
+  LineChart, ReferenceDot,
 } from "recharts";
 
 interface Props {
