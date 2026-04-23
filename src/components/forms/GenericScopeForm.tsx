@@ -55,7 +55,7 @@ export default function GenericScopeForm({
   const resetForm = () => {
     setSourceName(""); setSourceDesc(""); setGas("CO2"); setInputUnit("tCO2e");
     setEmissionFactor("1"); setMethodology(""); setSelectedTransport(""); setSelectedWaste("");
-    setYearData(Object.fromEntries(YEARS.map(y => [y, ""])));
+    setYearData(Object.fromEntries(formYears.map(y => [y, ""])));
   };
 
   const applyTransport = (id: string) => {
