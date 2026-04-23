@@ -61,7 +61,7 @@ export default function ProductionDataForm({ production, onUpsert, onRemove, yea
             </TableRow>
           </TableHeader>
           <TableBody>
-            {YEARS.map(year => {
+            {formYears.map(year => {
               const existing = production.find(p => p.year === year);
               return (
                 <TableRow key={year}>
