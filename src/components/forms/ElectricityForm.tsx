@@ -38,7 +38,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
 
   const resetForm = () => {
     setApproach("grid"); setFacilityName(""); setDescription(""); setCustomEF("");
-    setYearData(Object.fromEntries(YEARS.map(y => [y, ""])));
+    setYearData(Object.fromEntries(formYears.map(y => [y, ""])));
   };
 
   const handleSubmit = () => {
@@ -47,7 +47,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
       return;
     }
     const years: EmissionSource["years"] = {};
-    for (const y of YEARS) {
+    for (const y of formYears) {
       const ad = parseFloat(yearData[y] || "0");
       const ef = getEF(y);
       years[y] = { activityData: ad, emission: ad * ef };
@@ -58,7 +58,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
       categoryId: approach === "grid" ? "eletricidade_grid" : "eletricidade_mercado_livre",
       source: facilityName.trim(),
       description: `${approach === "grid" ? "SIN/Grid" : "Mercado Livre"}${description ? " – " + description.trim() : ""}`,
-      gas: "CO2", inputUnit: "MWh", emissionFactor: getEF(YEARS[2]),
+      gas: "CO2", inputUnit: "MWh", emissionFactor: getEF(latestYear),
       emissionFactorUnit: "tCO2/MWh", gwp: 1, years, isBiomass: false,
       methodology: approach === "grid" ? "MCTI - Fator Médio SIN" : "Certificado de Energia Renovável / Contrato",
     });
