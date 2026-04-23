@@ -216,8 +216,8 @@ export default function GenericScopeForm({
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right">
-                    <p className="text-sm font-semibold tabular-nums">{(s.years[YEARS[2]]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
-                    <p className="text-xs text-muted-foreground">{YEARS[2]}</p>
+                    <p className="text-sm font-semibold tabular-nums">{(s.years[latestYear]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
+                    <p className="text-xs text-muted-foreground">{latestYear}</p>
                   </div>
                   <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemoveSource(s.id)}><Trash2 className="h-4 w-4" /></Button>
                 </div>
