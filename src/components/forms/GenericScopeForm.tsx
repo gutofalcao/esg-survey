@@ -178,14 +178,14 @@ export default function GenericScopeForm({
 
               <div className="space-y-2">
                 <Label>Dados de Atividade por Ano ({inputUnit})</Label>
-                <div className="grid grid-cols-3 gap-3">
-                  {YEARS.map(y => {
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {formYears.map(y => {
                     const ad = parseFloat(yearData[y] || "0");
                     const em = inputUnit === "tCO2e" ? ad : calculateEmission(ad, ef, gwp);
                     return (
                       <div key={y} className="space-y-1">
                         <Label className="text-xs text-muted-foreground">{y}</Label>
-                        <Input type="number" step="any" value={yearData[y]} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
+                        <Input type="number" step="any" value={yearData[y] || ""} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
                         {yearData[y] && ad > 0 && <p className="text-xs text-primary font-medium">= {em.toFixed(2)} tCO₂e</p>}
                       </div>
                     );
