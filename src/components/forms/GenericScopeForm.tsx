@@ -84,7 +84,7 @@ export default function GenericScopeForm({
       return;
     }
     const years: EmissionSource["years"] = {};
-    for (const y of YEARS) {
+    for (const y of formYears) {
       const ad = parseFloat(yearData[y] || "0");
       years[y] = { activityData: ad, emission: inputUnit === "tCO2e" ? ad : calculateEmission(ad, ef, gwp) };
     }
