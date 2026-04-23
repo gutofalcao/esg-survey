@@ -15,16 +15,20 @@ interface Props {
   sources: EmissionSource[];
   onAddSource: (source: EmissionSource) => void;
   onRemoveSource: (id: string) => void;
+  years?: number[];
 }
 
-export default function ElectricityForm({ sources, onAddSource, onRemoveSource }: Props) {
+export default function ElectricityForm({ sources, onAddSource, onRemoveSource, years: yearsProp }: Props) {
+  const formYears = (yearsProp && yearsProp.length > 0 ? yearsProp : YEARS).slice().sort((a, b) => a - b);
+  const latestYear = formYears[formYears.length - 1];
+
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [approach, setApproach] = useState<"grid" | "mercado_livre">("grid");
   const [facilityName, setFacilityName] = useState("");
   const [description, setDescription] = useState("");
   const [customEF, setCustomEF] = useState("");
-  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(YEARS.map(y => [y, ""])));
+  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(formYears.map(y => [y, ""])));
 
   const getEF = (year: number) => {
     if (approach === "mercado_livre" && customEF) return parseFloat(customEF);
