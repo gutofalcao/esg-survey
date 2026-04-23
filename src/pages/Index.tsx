@@ -194,8 +194,8 @@ const Index = () => {
             </div>
             <PeriodMonitoringDashboard
               year={monitoringYear}
-              years={(companyInfo.inventoryYears && companyInfo.inventoryYears.length > 0)
-                ? companyInfo.inventoryYears
+              years={orgYears && orgYears.length > 0
+                ? orgYears
                 : [currentYear - 1, currentYear, currentYear + 1]}
               onYearChange={setMonitoringYear}
               sources={sources}
