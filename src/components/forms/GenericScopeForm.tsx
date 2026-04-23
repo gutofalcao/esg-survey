@@ -24,13 +24,17 @@ interface Props {
   iconColor?: string;
   showTransportHelper?: boolean;
   showWasteHelper?: boolean;
+  years?: number[];
 }
 
 export default function GenericScopeForm({
   sources, onAddSource, onRemoveSource,
   scope, categoryId, title, description: desc, icon: Icon, iconColor = "text-scope3",
   showTransportHelper, showWasteHelper,
+  years: yearsProp,
 }: Props) {
+  const formYears = (yearsProp && yearsProp.length > 0 ? yearsProp : YEARS).slice().sort((a, b) => a - b);
+  const latestYear = formYears[formYears.length - 1];
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [sourceName, setSourceName] = useState("");
