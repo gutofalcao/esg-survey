@@ -13,12 +13,15 @@ interface Props {
   production: ProductionRecord[];
   onUpsert: (record: Omit<ProductionRecord, "id">) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
+  years?: number[];
 }
 
-export default function ProductionDataForm({ production, onUpsert, onRemove }: Props) {
+export default function ProductionDataForm({ production, onUpsert, onRemove, years: yearsProp }: Props) {
+  const formYears = (yearsProp && yearsProp.length > 0 ? yearsProp : YEARS).slice().sort((a, b) => a - b);
+
   const [values, setValues] = useState<Record<number, string>>(() => {
     const init: Record<number, string> = {};
-    YEARS.forEach(yr => {
+    formYears.forEach(yr => {
       const existing = production.find(p => p.year === yr);
       init[yr] = existing ? String(existing.volume) : "";
     });
