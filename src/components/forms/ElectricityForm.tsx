@@ -108,7 +108,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
                 <div>
                   <p><strong>Fatores SIN (MCTI):</strong></p>
                   <div className="flex gap-3 mt-1 flex-wrap">
-                    {YEARS.map(y => (
+                    {formYears.map(y => (
                       <span key={y}>{y}: <strong>{SIN_EMISSION_FACTORS[y] || "N/D"}</strong> tCO₂/MWh</span>
                     ))}
                   </div>
@@ -125,13 +125,13 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
 
               <div className="space-y-2">
                 <Label>Consumo de Eletricidade por Ano (MWh)</Label>
-                <div className="grid grid-cols-3 gap-3">
-                  {YEARS.map(y => {
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {formYears.map(y => {
                     const ef = getEF(y);
                     return (
                       <div key={y} className="space-y-1">
                         <Label className="text-xs text-muted-foreground">{y} (FE: {ef.toFixed(4)})</Label>
-                        <Input type="number" step="any" value={yearData[y]} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
+                        <Input type="number" step="any" value={yearData[y] || ""} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
                         {yearData[y] && parseFloat(yearData[y]) > 0 && (
                           <p className="text-xs text-primary font-medium">= {(parseFloat(yearData[y]) * ef).toFixed(2)} tCO₂e</p>
                         )}
@@ -159,8 +159,8 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right">
-                    <p className="text-sm font-semibold tabular-nums">{(s.years[YEARS[2]]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
-                    <p className="text-xs text-muted-foreground">{YEARS[2]}</p>
+                    <p className="text-sm font-semibold tabular-nums">{(s.years[latestYear]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
+                    <p className="text-xs text-muted-foreground">{latestYear}</p>
                   </div>
                   <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemoveSource(s.id)}><Trash2 className="h-4 w-4" /></Button>
                 </div>
