@@ -43,7 +43,7 @@ export default function GenericScopeForm({
   const [inputUnit, setInputUnit] = useState("tCO2e");
   const [emissionFactor, setEmissionFactor] = useState("1");
   const [methodology, setMethodology] = useState("");
-  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(YEARS.map(y => [y, ""])));
+  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(formYears.map(y => [y, ""])));
 
   // Transport/waste helpers
   const [selectedTransport, setSelectedTransport] = useState("");
