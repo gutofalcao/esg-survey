@@ -24,13 +24,17 @@ interface Props {
   iconColor?: string;
   showTransportHelper?: boolean;
   showWasteHelper?: boolean;
+  years?: number[];
 }
 
 export default function GenericScopeForm({
   sources, onAddSource, onRemoveSource,
   scope, categoryId, title, description: desc, icon: Icon, iconColor = "text-scope3",
   showTransportHelper, showWasteHelper,
+  years: yearsProp,
 }: Props) {
+  const formYears = (yearsProp && yearsProp.length > 0 ? yearsProp : YEARS).slice().sort((a, b) => a - b);
+  const latestYear = formYears[formYears.length - 1];
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [sourceName, setSourceName] = useState("");
@@ -39,7 +43,7 @@ export default function GenericScopeForm({
   const [inputUnit, setInputUnit] = useState("tCO2e");
   const [emissionFactor, setEmissionFactor] = useState("1");
   const [methodology, setMethodology] = useState("");
-  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(YEARS.map(y => [y, ""])));
+  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(formYears.map(y => [y, ""])));
 
   // Transport/waste helpers
   const [selectedTransport, setSelectedTransport] = useState("");
@@ -51,7 +55,7 @@ export default function GenericScopeForm({
   const resetForm = () => {
     setSourceName(""); setSourceDesc(""); setGas("CO2"); setInputUnit("tCO2e");
     setEmissionFactor("1"); setMethodology(""); setSelectedTransport(""); setSelectedWaste("");
-    setYearData(Object.fromEntries(YEARS.map(y => [y, ""])));
+    setYearData(Object.fromEntries(formYears.map(y => [y, ""])));
   };
 
   const applyTransport = (id: string) => {
@@ -80,7 +84,7 @@ export default function GenericScopeForm({
       return;
     }
     const years: EmissionSource["years"] = {};
-    for (const y of YEARS) {
+    for (const y of formYears) {
       const ad = parseFloat(yearData[y] || "0");
       years[y] = { activityData: ad, emission: inputUnit === "tCO2e" ? ad : calculateEmission(ad, ef, gwp) };
     }
@@ -174,14 +178,14 @@ export default function GenericScopeForm({
 
               <div className="space-y-2">
                 <Label>Dados de Atividade por Ano ({inputUnit})</Label>
-                <div className="grid grid-cols-3 gap-3">
-                  {YEARS.map(y => {
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {formYears.map(y => {
                     const ad = parseFloat(yearData[y] || "0");
                     const em = inputUnit === "tCO2e" ? ad : calculateEmission(ad, ef, gwp);
                     return (
                       <div key={y} className="space-y-1">
                         <Label className="text-xs text-muted-foreground">{y}</Label>
-                        <Input type="number" step="any" value={yearData[y]} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
+                        <Input type="number" step="any" value={yearData[y] || ""} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
                         {yearData[y] && ad > 0 && <p className="text-xs text-primary font-medium">= {em.toFixed(2)} tCO₂e</p>}
                       </div>
                     );
@@ -212,8 +216,8 @@ export default function GenericScopeForm({
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right">
-                    <p className="text-sm font-semibold tabular-nums">{(s.years[YEARS[2]]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
-                    <p className="text-xs text-muted-foreground">{YEARS[2]}</p>
+                    <p className="text-sm font-semibold tabular-nums">{(s.years[latestYear]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
+                    <p className="text-xs text-muted-foreground">{latestYear}</p>
                   </div>
                   <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemoveSource(s.id)}><Trash2 className="h-4 w-4" /></Button>
                 </div>

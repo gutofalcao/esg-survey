@@ -45,7 +45,11 @@ const Index = () => {
   const [monitoringYear, setMonitoringYear] = useState<number>(currentYear);
   const monitoring = usePeriodMonitoring(monitoringYear);
 
-  const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource };
+  const orgYears = companyInfo.inventoryYears && companyInfo.inventoryYears.length > 0
+    ? [...companyInfo.inventoryYears].sort((a, b) => a - b)
+    : undefined;
+
+  const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource, years: orgYears };
 
   const { currentOrgId } = useOrganization();
   const [hasValidCertificate, setHasValidCertificate] = useState(false);
@@ -190,8 +194,8 @@ const Index = () => {
             </div>
             <PeriodMonitoringDashboard
               year={monitoringYear}
-              years={(companyInfo.inventoryYears && companyInfo.inventoryYears.length > 0)
-                ? companyInfo.inventoryYears
+              years={orgYears && orgYears.length > 0
+                ? orgYears
                 : [currentYear - 1, currentYear, currentYear + 1]}
               onYearChange={setMonitoringYear}
               sources={sources}
@@ -222,6 +226,7 @@ const Index = () => {
               production={production}
               onUpsert={upsertProduction}
               onRemove={removeProduction}
+              years={orgYears}
             />
             <IntensityDashboard sources={sources} production={production} />
           </TabsContent>

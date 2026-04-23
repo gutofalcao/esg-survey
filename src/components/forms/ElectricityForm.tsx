@@ -15,16 +15,20 @@ interface Props {
   sources: EmissionSource[];
   onAddSource: (source: EmissionSource) => void;
   onRemoveSource: (id: string) => void;
+  years?: number[];
 }
 
-export default function ElectricityForm({ sources, onAddSource, onRemoveSource }: Props) {
+export default function ElectricityForm({ sources, onAddSource, onRemoveSource, years: yearsProp }: Props) {
+  const formYears = (yearsProp && yearsProp.length > 0 ? yearsProp : YEARS).slice().sort((a, b) => a - b);
+  const latestYear = formYears[formYears.length - 1];
+
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [approach, setApproach] = useState<"grid" | "mercado_livre">("grid");
   const [facilityName, setFacilityName] = useState("");
   const [description, setDescription] = useState("");
   const [customEF, setCustomEF] = useState("");
-  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(YEARS.map(y => [y, ""])));
+  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(formYears.map(y => [y, ""])));
 
   const getEF = (year: number) => {
     if (approach === "mercado_livre" && customEF) return parseFloat(customEF);
@@ -34,7 +38,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource }
 
   const resetForm = () => {
     setApproach("grid"); setFacilityName(""); setDescription(""); setCustomEF("");
-    setYearData(Object.fromEntries(YEARS.map(y => [y, ""])));
+    setYearData(Object.fromEntries(formYears.map(y => [y, ""])));
   };
 
   const handleSubmit = () => {
@@ -43,7 +47,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource }
       return;
     }
     const years: EmissionSource["years"] = {};
-    for (const y of YEARS) {
+    for (const y of formYears) {
       const ad = parseFloat(yearData[y] || "0");
       const ef = getEF(y);
       years[y] = { activityData: ad, emission: ad * ef };
@@ -54,7 +58,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource }
       categoryId: approach === "grid" ? "eletricidade_grid" : "eletricidade_mercado_livre",
       source: facilityName.trim(),
       description: `${approach === "grid" ? "SIN/Grid" : "Mercado Livre"}${description ? " – " + description.trim() : ""}`,
-      gas: "CO2", inputUnit: "MWh", emissionFactor: getEF(YEARS[2]),
+      gas: "CO2", inputUnit: "MWh", emissionFactor: getEF(latestYear),
       emissionFactorUnit: "tCO2/MWh", gwp: 1, years, isBiomass: false,
       methodology: approach === "grid" ? "MCTI - Fator Médio SIN" : "Certificado de Energia Renovável / Contrato",
     });
@@ -104,7 +108,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource }
                 <div>
                   <p><strong>Fatores SIN (MCTI):</strong></p>
                   <div className="flex gap-3 mt-1 flex-wrap">
-                    {YEARS.map(y => (
+                    {formYears.map(y => (
                       <span key={y}>{y}: <strong>{SIN_EMISSION_FACTORS[y] || "N/D"}</strong> tCO₂/MWh</span>
                     ))}
                   </div>
@@ -121,13 +125,13 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource }
 
               <div className="space-y-2">
                 <Label>Consumo de Eletricidade por Ano (MWh)</Label>
-                <div className="grid grid-cols-3 gap-3">
-                  {YEARS.map(y => {
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {formYears.map(y => {
                     const ef = getEF(y);
                     return (
                       <div key={y} className="space-y-1">
                         <Label className="text-xs text-muted-foreground">{y} (FE: {ef.toFixed(4)})</Label>
-                        <Input type="number" step="any" value={yearData[y]} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
+                        <Input type="number" step="any" value={yearData[y] || ""} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
                         {yearData[y] && parseFloat(yearData[y]) > 0 && (
                           <p className="text-xs text-primary font-medium">= {(parseFloat(yearData[y]) * ef).toFixed(2)} tCO₂e</p>
                         )}
@@ -155,8 +159,8 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource }
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right">
-                    <p className="text-sm font-semibold tabular-nums">{(s.years[YEARS[2]]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
-                    <p className="text-xs text-muted-foreground">{YEARS[2]}</p>
+                    <p className="text-sm font-semibold tabular-nums">{(s.years[latestYear]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
+                    <p className="text-xs text-muted-foreground">{latestYear}</p>
                   </div>
                   <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemoveSource(s.id)}><Trash2 className="h-4 w-4" /></Button>
                 </div>

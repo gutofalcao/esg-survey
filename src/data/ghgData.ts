@@ -123,7 +123,13 @@ export interface ReductionTarget {
 // ========== Dados Padrão ==========
 
 const currentYear = new Date().getFullYear();
+// Janela padrão (apenas para sementes/dados de exemplo). A organização escolhe os anos do inventário em CompanyInfoForm.
 export const YEARS = [currentYear - 2, currentYear - 1, currentYear];
+// Lista ampla de anos disponíveis para seleção pelo usuário (passado e futuro próximo)
+export const ALL_YEARS: number[] = Array.from(
+  { length: (currentYear + 5) - 2015 + 1 },
+  (_, i) => 2015 + i,
+);
 
 export const defaultCompanyInfo: CompanyInfo = {
   name: "",
