@@ -1119,33 +1119,54 @@ export function exportInventoryPdf(data: ExportData) {
   y = 20;
   y = addHeader(doc, "Declaracao de Verificacao", y);
 
-  doc.setFontSize(9);
-  doc.setTextColor(...DARK);
-  doc.setFont("times", "normal");
-
-  const declaration = [
+  // Body paragraphs
+  const declarationParas = [
     "Declaro que as informacoes contidas neste inventario de emissoes de gases de efeito estufa foram elaboradas em conformidade com os principios e diretrizes do GHG Protocol Corporate Standard (WRI/WBCSD) e do Programa Brasileiro GHG Protocol (PBGHGP) da FGV.",
-    "",
     "Os dados de atividade, fatores de emissao e metodologias de calculo utilizados estao devidamente documentados e disponiveis para verificacao independente por organismo de terceira parte.",
-    "",
     "Este documento foi gerado eletronicamente e constitui registro auditavel do inventario de emissoes da organizacao.",
-    "",
-    "",
-    `Local e Data: ______________________, ${new Date().toLocaleDateString("pt-BR")}`,
-    "",
-    "",
-    "Assinatura do Responsavel: ________________________________________",
-    "",
-    `Nome: ${companyInfo.responsiblePerson || "________________________"}`,
-    `Cargo: ________________________`,
-    `E-mail: ${companyInfo.responsibleEmail || "________________________"}`,
   ];
+  declarationParas.forEach(p => {
+    y = drawParagraph(doc, p, y, { lineHeight: 5 });
+    y += 2;
+  });
 
-  declaration.forEach(line => {
-    y = checkPage(doc, y, 8);
-    const lines = doc.splitTextToSize(line, 178);
-    doc.text(lines, 14, y);
-    y += lines.length * 4.5 + 1;
+  y += 8;
+  y = drawParagraph(
+    doc,
+    `Local e Data: ______________________________, ${new Date().toLocaleDateString("pt-BR")}`,
+    y,
+    { lineHeight: 5.2 }
+  );
+  y += 14;
+
+  // Signature line
+  doc.setDrawColor(...DARK);
+  doc.setLineWidth(0.4);
+  doc.line(14, y, 120, y);
+  y += 4;
+  doc.setFontSize(8);
+  doc.setFont("times", "italic");
+  doc.setTextColor(...GRAY);
+  doc.text("Assinatura do Responsavel", 14, y);
+  y += 8;
+
+  // Signatory details block
+  doc.setFontSize(9);
+  doc.setFont("times", "normal");
+  doc.setTextColor(...DARK);
+  const sigRows: [string, string][] = [
+    ["Nome:", companyInfo.responsiblePerson || "________________________________"],
+    ["Cargo:", "________________________________"],
+    ["E-mail:", companyInfo.responsibleEmail || "________________________________"],
+  ];
+  sigRows.forEach(([label, value]) => {
+    doc.setFont("times", "bold");
+    doc.setTextColor(...GRAY);
+    doc.text(label, 14, y);
+    doc.setFont("times", "normal");
+    doc.setTextColor(...DARK);
+    doc.text(value, 32, y);
+    y += 6;
   });
 
   // ===== FOOTER on all pages (legal report style) =====
