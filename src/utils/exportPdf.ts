@@ -1041,10 +1041,17 @@ export function exportInventoryPdf(data: ExportData) {
   doc.setTextColor(...DARK);
   doc.setFont("times", "normal");
   methodNotes.forEach((note, i) => {
-    y = checkPage(doc, y, 12);
-    const lines = doc.splitTextToSize(`${i + 1}. ${note}`, 178);
-    doc.text(lines, 14, y);
-    y += lines.length * 4.5 + 2;
+    const numPrefix = `${i + 1}.`;
+    doc.setFontSize(9);
+    doc.setFont("times", "bold");
+    doc.setTextColor(...GREEN);
+    const lines = doc.splitTextToSize(note, 172);
+    y = checkPage(doc, y, lines.length * 4.6 + 3);
+    doc.text(numPrefix, 14, y);
+    doc.setFont("times", "normal");
+    doc.setTextColor(...DARK);
+    doc.text(lines, 21, y);
+    y += lines.length * 4.6 + 2.5;
   });
 
   // ===== REDUCTION TARGETS =====
