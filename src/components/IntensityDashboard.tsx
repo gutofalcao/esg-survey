@@ -25,7 +25,8 @@ function TrendIcon({ variation }: { variation: number }) {
   return <Minus className="h-4 w-4 text-muted-foreground" />;
 }
 
-export default function IntensityDashboard({ sources, production }: Props) {
+export default function IntensityDashboard({ sources, production, years }: Props) {
+  const YEARS = years && years.length > 0 ? [...years].sort((a, b) => a - b) : DEFAULT_YEARS;
   const productionByYear = Object.fromEntries(production.map(p => [p.year, p.volume]));
   const hasProduction = YEARS.some(yr => productionByYear[yr] && productionByYear[yr] > 0);
 
