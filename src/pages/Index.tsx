@@ -17,6 +17,7 @@ import FugitiveEmissionsForm from "@/components/forms/FugitiveEmissionsForm";
 import ElectricityForm from "@/components/forms/ElectricityForm";
 import GenericScopeForm from "@/components/forms/GenericScopeForm";
 import PeriodMonitoringDashboard from "@/components/monitoring/PeriodMonitoringDashboard";
+import MethodologyValidation from "@/components/MethodologyValidation";
 import PeriodEntryForm from "@/components/monitoring/PeriodEntryForm";
 import MonitoringFrequencyConfig from "@/components/monitoring/MonitoringFrequencyConfig";
 import MonthlyTargetsManager from "@/components/monitoring/MonthlyTargetsManager";
@@ -127,6 +128,7 @@ const Index = () => {
                 <TabsTrigger value="performance" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Desempenho</TabsTrigger>
                 <TabsTrigger value="ecovadis" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">EcoVadis</TabsTrigger>
                 <TabsTrigger value="targets" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Metas & Ações</TabsTrigger>
+                <TabsTrigger value="validation" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Validação</TabsTrigger>
                 <TabsTrigger value="company" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Organização</TabsTrigger>
               </TabsList>
             </div>
@@ -259,6 +261,10 @@ const Index = () => {
               onUpdate={updateAction}
               onRemove={removeAction}
             />
+          </TabsContent>
+
+          <TabsContent value="validation">
+            <MethodologyValidation sources={sources} companyInfo={companyInfo} />
           </TabsContent>
 
           <TabsContent value="company">
