@@ -28,6 +28,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportInventoryPdf } from "@/utils/exportPdf";
+import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import OrgSwitcher from "@/components/OrgSwitcher";
 import { useOrganization } from "@/contexts/OrganizationContext";
 
