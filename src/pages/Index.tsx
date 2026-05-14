@@ -116,18 +116,18 @@ const Index = () => {
             </div>
           </div>
           <div className="border-t bg-card">
-            <div className="container py-1.5 overflow-x-auto">
-              <TabsList className="h-auto gap-0.5 p-1 bg-muted/60 flex-nowrap w-max">
-                <TabsTrigger value="overview" className="text-xs px-2.5 py-1 whitespace-nowrap">Visão Geral</TabsTrigger>
-                <TabsTrigger value="scope1" className="text-xs px-2.5 py-1 whitespace-nowrap">Escopo 1</TabsTrigger>
-                <TabsTrigger value="scope2" className="text-xs px-2.5 py-1 whitespace-nowrap">Escopo 2</TabsTrigger>
-                <TabsTrigger value="scope3" className="text-xs px-2.5 py-1 whitespace-nowrap">Escopo 3</TabsTrigger>
-                <TabsTrigger value="inventory" className="text-xs px-2.5 py-1 whitespace-nowrap">Inventário</TabsTrigger>
-                <TabsTrigger value="monitoring" className="text-xs px-2.5 py-1 whitespace-nowrap">Monitoramento</TabsTrigger>
-                <TabsTrigger value="performance" className="text-xs px-2.5 py-1 whitespace-nowrap">Desempenho</TabsTrigger>
-                <TabsTrigger value="ecovadis" className="text-xs px-2.5 py-1 whitespace-nowrap">EcoVadis</TabsTrigger>
-                <TabsTrigger value="targets" className="text-xs px-2.5 py-1 whitespace-nowrap">Metas & Ações</TabsTrigger>
-                <TabsTrigger value="company" className="text-xs px-2.5 py-1 whitespace-nowrap">Organização</TabsTrigger>
+            <div className="container py-1.5">
+              <TabsList className="h-auto w-full gap-0.5 p-1 bg-muted/60 flex-nowrap flex justify-between">
+                <TabsTrigger value="overview" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Visão Geral</TabsTrigger>
+                <TabsTrigger value="scope1" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Escopo 1</TabsTrigger>
+                <TabsTrigger value="scope2" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Escopo 2</TabsTrigger>
+                <TabsTrigger value="scope3" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Escopo 3</TabsTrigger>
+                <TabsTrigger value="inventory" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Inventário</TabsTrigger>
+                <TabsTrigger value="monitoring" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Monitoramento</TabsTrigger>
+                <TabsTrigger value="performance" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Desempenho</TabsTrigger>
+                <TabsTrigger value="ecovadis" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">EcoVadis</TabsTrigger>
+                <TabsTrigger value="targets" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Metas & Ações</TabsTrigger>
+                <TabsTrigger value="company" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Organização</TabsTrigger>
               </TabsList>
             </div>
           </div>
