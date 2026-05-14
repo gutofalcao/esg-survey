@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmissionSource, getScopeTotal, getTotalEmissions, YEARS, getVariation } from "@/data/ghgData";
+import { EmissionSource, getScopeTotal, getTotalEmissions, YEARS as DEFAULT_YEARS, getVariation } from "@/data/ghgData";
 import { ProductionRecord } from "@/hooks/useProductionData";
 import { TrendingDown, TrendingUp, Minus, Activity, BarChart3 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from "recharts";
@@ -7,6 +7,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsive
 interface Props {
   sources: EmissionSource[];
   production: ProductionRecord[];
+  years?: number[];
 }
 
 function fmt(n: number) {
@@ -24,7 +25,8 @@ function TrendIcon({ variation }: { variation: number }) {
   return <Minus className="h-4 w-4 text-muted-foreground" />;
 }
 
-export default function IntensityDashboard({ sources, production }: Props) {
+export default function IntensityDashboard({ sources, production, years }: Props) {
+  const YEARS = years && years.length > 0 ? [...years].sort((a, b) => a - b) : DEFAULT_YEARS;
   const productionByYear = Object.fromEntries(production.map(p => [p.year, p.volume]));
   const hasProduction = YEARS.some(yr => productionByYear[yr] && productionByYear[yr] > 0);
 
