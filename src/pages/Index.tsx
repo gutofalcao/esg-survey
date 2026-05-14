@@ -28,6 +28,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportInventoryPdf } from "@/utils/exportPdf";
+import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import OrgSwitcher from "@/components/OrgSwitcher";
 import { useOrganization } from "@/contexts/OrganizationContext";
 
@@ -44,6 +45,7 @@ const Index = () => {
 
   const currentYear = new Date().getFullYear();
   const [monitoringYear, setMonitoringYear] = useState<number>(currentYear);
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
   const monitoring = usePeriodMonitoring(monitoringYear);
 
   const orgYears = companyInfo.inventoryYears && companyInfo.inventoryYears.length > 0
@@ -115,7 +117,7 @@ const Index = () => {
                 variant="outline"
                 size="sm"
                 className="gap-2"
-                onClick={() => exportInventoryPdf({ sources, actions, targets, companyInfo, production, certificates })}
+                onClick={() => setPdfPreviewOpen(true)}
               >
                 <FileDown className="h-4 w-4" />
                 <span className="hidden sm:inline">Exportar PDF</span>
@@ -279,6 +281,11 @@ const Index = () => {
           </TabsContent>
         </main>
       </Tabs>
+      <PdfPreviewDialog
+        open={pdfPreviewOpen}
+        onOpenChange={setPdfPreviewOpen}
+        data={{ sources, actions, targets, companyInfo, production, certificates }}
+      />
     </div>
   );
 };

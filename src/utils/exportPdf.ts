@@ -116,8 +116,9 @@ function drawBullet(doc: jsPDF, text: string, y: number, opts: { secondary?: str
   return y + 1.5;
 }
 
-export function exportInventoryPdf(data: ExportData) {
+export function exportInventoryPdf(data: ExportData, options: { mode?: "save" | "blob" } = {}) {
   const { sources, actions, targets, companyInfo, production = [], certificates = [] } = data;
+  const { mode = "save" } = options;
   const doc = new jsPDF("p", "mm", "a4");
   const pageWidth = 210;
 
@@ -1287,7 +1288,11 @@ export function exportInventoryPdf(data: ExportData) {
     );
   }
 
-  // Save
   const fileName = `Inventario_GEE_${companyInfo.name?.replace(/\s+/g, "_") || "Organizacao"}_${new Date().toISOString().slice(0, 10)}.pdf`;
+  if (mode === "blob") {
+    const blob = doc.output("blob");
+    return { blob, url: URL.createObjectURL(blob), fileName };
+  }
   doc.save(fileName);
+  return { fileName };
 }
