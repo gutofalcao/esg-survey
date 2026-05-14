@@ -17,6 +17,7 @@ import FugitiveEmissionsForm from "@/components/forms/FugitiveEmissionsForm";
 import ElectricityForm from "@/components/forms/ElectricityForm";
 import GenericScopeForm from "@/components/forms/GenericScopeForm";
 import PeriodMonitoringDashboard from "@/components/monitoring/PeriodMonitoringDashboard";
+import MethodologyValidation from "@/components/MethodologyValidation";
 import PeriodEntryForm from "@/components/monitoring/PeriodEntryForm";
 import MonitoringFrequencyConfig from "@/components/monitoring/MonitoringFrequencyConfig";
 import MonthlyTargetsManager from "@/components/monitoring/MonthlyTargetsManager";
