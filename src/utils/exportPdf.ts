@@ -64,6 +64,58 @@ function checkPage(doc: jsPDF, y: number, needed = 30): number {
   return y;
 }
 
+// ---- Typography helpers (consistent paragraphs / bullets / subheaders) ----
+function drawParagraph(
+  doc: jsPDF,
+  text: string,
+  y: number,
+  opts: { fontSize?: number; font?: "normal" | "bold" | "italic"; color?: readonly [number, number, number]; lineHeight?: number; indent?: number; width?: number; align?: "left" | "justify" } = {}
+): number {
+  const { fontSize = 9, font = "normal", color = DARK, lineHeight = 4.8, indent = 14, width = 182 } = opts;
+  doc.setFontSize(fontSize);
+  doc.setFont("times", font);
+  doc.setTextColor(...color);
+  const lines = doc.splitTextToSize(text, width);
+  y = checkPage(doc, y, lines.length * lineHeight + 2);
+  doc.text(lines, indent, y);
+  return y + lines.length * lineHeight + 1.5;
+}
+
+function drawSubheader(doc: jsPDF, text: string, y: number, color: readonly [number, number, number] = GREEN): number {
+  y = checkPage(doc, y, 12);
+  doc.setFontSize(10.5);
+  doc.setFont("times", "bold");
+  doc.setTextColor(...color);
+  doc.text(text, 14, y);
+  doc.setDrawColor(...color);
+  doc.setLineWidth(0.25);
+  const w = doc.getTextWidth(text);
+  doc.line(14, y + 1.4, 14 + w, y + 1.4);
+  return y + 7;
+}
+
+function drawBullet(doc: jsPDF, text: string, y: number, opts: { secondary?: string } = {}): number {
+  doc.setFontSize(9);
+  doc.setFont("times", "normal");
+  doc.setTextColor(...DARK);
+  const lines = doc.splitTextToSize(text, 174);
+  y = checkPage(doc, y, lines.length * 4.6 + (opts.secondary ? 4.5 : 0) + 2);
+  doc.setTextColor(...GREEN);
+  doc.text("•", 15, y);
+  doc.setTextColor(...DARK);
+  doc.text(lines, 19, y);
+  y += lines.length * 4.6;
+  if (opts.secondary) {
+    doc.setFontSize(8);
+    doc.setFont("times", "italic");
+    doc.setTextColor(...GRAY);
+    const subLines = doc.splitTextToSize(opts.secondary, 170);
+    doc.text(subLines, 19, y);
+    y += subLines.length * 4.2;
+  }
+  return y + 1.5;
+}
+
 export function exportInventoryPdf(data: ExportData) {
   const { sources, actions, targets, companyInfo, production = [], certificates = [] } = data;
   const doc = new jsPDF("p", "mm", "a4");
