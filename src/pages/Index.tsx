@@ -281,6 +281,11 @@ const Index = () => {
           </TabsContent>
         </main>
       </Tabs>
+      <PdfPreviewDialog
+        open={pdfPreviewOpen}
+        onOpenChange={setPdfPreviewOpen}
+        data={{ sources, actions, targets, companyInfo, production, certificates }}
+      />
     </div>
   );
 };
