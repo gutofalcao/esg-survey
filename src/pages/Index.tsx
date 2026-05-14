@@ -128,6 +128,7 @@ const Index = () => {
                 <TabsTrigger value="performance" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Desempenho</TabsTrigger>
                 <TabsTrigger value="ecovadis" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">EcoVadis</TabsTrigger>
                 <TabsTrigger value="targets" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Metas & Ações</TabsTrigger>
+                <TabsTrigger value="validation" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Validação</TabsTrigger>
                 <TabsTrigger value="company" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Organização</TabsTrigger>
               </TabsList>
             </div>
