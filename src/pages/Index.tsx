@@ -143,10 +143,10 @@ const Index = () => {
         </header>
 
         <main className="container py-6 space-y-8">
-          <EmissionsSummary sources={sources} />
+          <EmissionsSummary sources={sources} years={orgYears} selectedYear={overviewYear} onYearChange={setOverviewYear} />
 
           <TabsContent value="overview" className="space-y-6">
-            <EmissionsChart sources={sources} />
+            <EmissionsChart sources={sources} years={orgYears} selectedYear={overviewYear} />
             <IntensityDashboard sources={sources} production={production} />
           </TabsContent>
 
