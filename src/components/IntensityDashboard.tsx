@@ -7,6 +7,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsive
 interface Props {
   sources: EmissionSource[];
   production: ProductionRecord[];
+  years?: number[];
 }
 
 function fmt(n: number) {
