@@ -45,6 +45,7 @@ const Index = () => {
 
   const currentYear = new Date().getFullYear();
   const [monitoringYear, setMonitoringYear] = useState<number>(currentYear);
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
   const monitoring = usePeriodMonitoring(monitoringYear);
 
   const orgYears = companyInfo.inventoryYears && companyInfo.inventoryYears.length > 0
