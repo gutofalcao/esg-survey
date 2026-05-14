@@ -34,22 +34,23 @@ export function PdfPreviewDialog({ open, onOpenChange, data }: Props) {
   useEffect(() => {
     if (!open) return;
     let revokeUrl: string | null = null;
+    let cancelled = false;
     setLoading(true);
-    // Defer to next tick so the dialog can render the spinner
-    const t = setTimeout(() => {
+    (async () => {
       try {
-        const result = exportInventoryPdf(data, { mode: "blob" }) as { url: string; fileName: string };
+        const result = await exportInventoryPdf(data, { mode: "blob" });
+        if (cancelled) return;
         if (result?.url) {
           revokeUrl = result.url;
           setUrl(result.url);
           setFileName(result.fileName);
         }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
-    }, 50);
+    })();
     return () => {
-      clearTimeout(t);
+      cancelled = true;
       if (revokeUrl) URL.revokeObjectURL(revokeUrl);
       setUrl(null);
     };

@@ -6,6 +6,33 @@ import {
   getCategoryLabel, SCOPE1_CATEGORIES, SCOPE2_CATEGORIES, SCOPE3_CATEGORIES,
   CONSOLIDATION_LABELS, YEARS, SCOPE_LABELS,
 } from "@/data/ghgData";
+import tuzziLogoUrl from "@/assets/tuzzi-logo.jpg";
+
+// Cache logo as data URL so jsPDF.addImage works synchronously after preload
+const LOGO_CACHE: Record<string, string> = {};
+async function loadImageAsDataUrl(url: string): Promise<string | null> {
+  if (LOGO_CACHE[url]) return LOGO_CACHE[url];
+  try {
+    const res = await fetch(url);
+    const blob = await res.blob();
+    const dataUrl: string = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result as string);
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+    LOGO_CACHE[url] = dataUrl;
+    return dataUrl;
+  } catch {
+    return null;
+  }
+}
+
+function getOrgLogo(companyInfo: CompanyInfo): string | null {
+  const name = (companyInfo.name || "").toLowerCase();
+  if (name.includes("tuzzi")) return tuzziLogoUrl;
+  return null;
+}
 
 interface ProductionRecord {
   year: number;
@@ -116,11 +143,15 @@ function drawBullet(doc: jsPDF, text: string, y: number, opts: { secondary?: str
   return y + 1.5;
 }
 
-export function exportInventoryPdf(data: ExportData, options: { mode?: "save" | "blob" } = {}) {
+export async function exportInventoryPdf(data: ExportData, options: { mode?: "save" | "blob" } = {}) {
   const { sources, actions, targets, companyInfo, production = [], certificates = [] } = data;
   const { mode = "save" } = options;
   const doc = new jsPDF("p", "mm", "a4");
   const pageWidth = 210;
+
+  // Preload organization logo (if any)
+  const logoSrc = getOrgLogo(companyInfo);
+  const logoDataUrl = logoSrc ? await loadImageAsDataUrl(logoSrc) : null;
 
   // ===== COVER PAGE (Legal Report Style) =====
   // Outer formal border
@@ -138,6 +169,13 @@ export function exportInventoryPdf(data: ExportData, options: { mode?: "save" | 
   doc.setDrawColor(...GRAY);
   doc.setLineWidth(0.2);
   doc.line(40, 33, pageWidth - 40, 33);
+
+  // Organization logo on cover (if available)
+  if (logoDataUrl) {
+    const lw = 38;
+    const lh = 32;
+    doc.addImage(logoDataUrl, "JPEG", (pageWidth - lw) / 2, 40, lw, lh, undefined, "FAST");
+  }
 
   // Main title
   doc.setTextColor(...DARK);
