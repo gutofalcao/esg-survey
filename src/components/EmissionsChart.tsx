@@ -4,6 +4,8 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsive
 
 interface Props {
   sources: EmissionSource[];
+  years?: number[];
+  selectedYear?: number;
 }
 
 const SCOPE_COLORS = [
@@ -12,8 +14,9 @@ const SCOPE_COLORS = [
   "hsl(var(--scope3))",
 ];
 
-export default function EmissionsChart({ sources }: Props) {
-  const barData = YEARS.map(year => ({
+export default function EmissionsChart({ sources, years, selectedYear }: Props) {
+  const yearList = (years && years.length > 0 ? [...years] : [...YEARS]).sort((a, b) => a - b);
+  const barData = yearList.map(year => ({
     year: year.toString(),
     "Escopo 1": getScopeTotal(sources, 1, year),
     "Escopo 2": getScopeTotal(sources, 2, year),
@@ -21,7 +24,7 @@ export default function EmissionsChart({ sources }: Props) {
     "Biomassa": getBiomassTotal(sources, year),
   }));
 
-  const currentYear = YEARS[2];
+  const currentYear = selectedYear ?? yearList[yearList.length - 1];
   const pieData = [
     { name: "Escopo 1", value: getScopeTotal(sources, 1, currentYear) },
     { name: "Escopo 2", value: getScopeTotal(sources, 2, currentYear) },

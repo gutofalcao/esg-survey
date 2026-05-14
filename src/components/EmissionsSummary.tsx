@@ -1,9 +1,13 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmissionSource, getScopeTotal, getTotalEmissions, getBiomassTotal, getVariation, YEARS } from "@/data/ghgData";
 import { TrendingDown, TrendingUp, Minus, Flame, Zap, Globe, Leaf } from "lucide-react";
 
 interface Props {
   sources: EmissionSource[];
+  years?: number[];
+  selectedYear?: number;
+  onYearChange?: (year: number) => void;
 }
 
 const scopeConfig = [
@@ -12,9 +16,12 @@ const scopeConfig = [
   { scope: 3 as const, label: "Escopo 3", icon: Globe, colorClass: "text-scope3" },
 ];
 
-export default function EmissionsSummary({ sources }: Props) {
-  const currentYear = YEARS[2];
-  const prevYear = YEARS[1];
+export default function EmissionsSummary({ sources, years, selectedYear, onYearChange }: Props) {
+  const yearList = (years && years.length > 0 ? [...years] : [...YEARS]).sort((a, b) => a - b);
+  const currentYear = selectedYear ?? yearList[yearList.length - 1];
+  const currentIdx = yearList.indexOf(currentYear);
+  const prevYear = currentIdx > 0 ? yearList[currentIdx - 1] : yearList[0];
+
   const total = getTotalEmissions(sources, currentYear);
   const prevTotal = getTotalEmissions(sources, prevYear);
   const totalVar = getVariation(total, prevTotal);
@@ -22,6 +29,25 @@ export default function EmissionsSummary({ sources }: Props) {
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <h2 className="text-sm font-semibold text-muted-foreground">Resumo de Emissões</h2>
+        {onYearChange && yearList.length > 1 && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">Ano:</span>
+            <Select value={String(currentYear)} onValueChange={(v) => onYearChange(Number(v))}>
+              <SelectTrigger className="h-8 w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {yearList.map(y => (
+                  <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="border-l-4 border-l-primary animate-fade-in">
           <CardHeader className="pb-2">
@@ -30,7 +56,7 @@ export default function EmissionsSummary({ sources }: Props) {
           <CardContent>
             <p className="text-3xl font-display font-bold">{total.toLocaleString("pt-BR")}</p>
             <p className="text-xs text-muted-foreground">tCO₂e</p>
-            <VariationBadge value={totalVar} />
+            <VariationBadge value={totalVar} sameAsPrev={currentIdx === 0} />
           </CardContent>
         </Card>
 
@@ -49,7 +75,7 @@ export default function EmissionsSummary({ sources }: Props) {
               <CardContent>
                 <p className="text-2xl font-display font-bold">{val.toLocaleString("pt-BR")}</p>
                 <p className="text-xs text-muted-foreground">tCO₂e</p>
-                <VariationBadge value={variation} />
+                <VariationBadge value={variation} sameAsPrev={currentIdx === 0} />
               </CardContent>
             </Card>
           );
@@ -68,7 +94,10 @@ export default function EmissionsSummary({ sources }: Props) {
   );
 }
 
-function VariationBadge({ value }: { value: number }) {
+function VariationBadge({ value, sameAsPrev }: { value: number; sameAsPrev?: boolean }) {
+  if (sameAsPrev) {
+    return <div className="flex items-center gap-1 mt-2 text-xs font-medium text-muted-foreground"><Minus className="h-3 w-3" /><span>Sem ano anterior</span></div>;
+  }
   const isPositive = value > 0;
   const isZero = Math.abs(value) < 0.1;
   const Icon = isZero ? Minus : isPositive ? TrendingUp : TrendingDown;

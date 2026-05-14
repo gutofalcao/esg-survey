@@ -50,6 +50,13 @@ const Index = () => {
     ? [...companyInfo.inventoryYears].sort((a, b) => a - b)
     : undefined;
 
+  const [overviewYear, setOverviewYear] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (orgYears && orgYears.length > 0 && (overviewYear === undefined || !orgYears.includes(overviewYear))) {
+      setOverviewYear(orgYears[orgYears.length - 1]);
+    }
+  }, [orgYears, overviewYear]);
+
   const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource, years: orgYears };
 
   const { currentOrgId } = useOrganization();
@@ -136,10 +143,10 @@ const Index = () => {
         </header>
 
         <main className="container py-6 space-y-8">
-          <EmissionsSummary sources={sources} />
+          <EmissionsSummary sources={sources} years={orgYears} selectedYear={overviewYear} onYearChange={setOverviewYear} />
 
           <TabsContent value="overview" className="space-y-6">
-            <EmissionsChart sources={sources} />
+            <EmissionsChart sources={sources} years={orgYears} selectedYear={overviewYear} />
             <IntensityDashboard sources={sources} production={production} />
           </TabsContent>
 
