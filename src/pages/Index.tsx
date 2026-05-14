@@ -264,8 +264,8 @@ const Index = () => {
           <TabsContent value="company">
             <CompanyInfoForm companyInfo={companyInfo} onSave={saveCompanyInfo} />
           </TabsContent>
-        </Tabs>
-      </main>
+        </main>
+      </Tabs>
     </div>
   );
 };
