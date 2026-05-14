@@ -165,7 +165,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFontSize(9);
   doc.setTextColor(...GRAY);
   doc.setFont("times", "italic");
-  doc.text("RELATORIO TECNICO DE SUSTENTABILIDADE CORPORATIVA", pageWidth / 2, 30, { align: "center" });
+  doc.text("RELATÓRIO TÉCNICO DE SUSTENTABILIDADE CORPORATIVA", pageWidth / 2, 30, { align: "center" });
   doc.setDrawColor(...GRAY);
   doc.setLineWidth(0.2);
   doc.line(40, 33, pageWidth - 40, 33);
@@ -181,8 +181,8 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setTextColor(...DARK);
   doc.setFontSize(26);
   doc.setFont("times", "bold");
-  doc.text("Inventario Corporativo", pageWidth / 2, 75, { align: "center" });
-  doc.text("de Emissoes de Gases", pageWidth / 2, 88, { align: "center" });
+  doc.text("Inventário Corporativo", pageWidth / 2, 75, { align: "center" });
+  doc.text("de Emissões de Gases", pageWidth / 2, 88, { align: "center" });
   doc.text("de Efeito Estufa", pageWidth / 2, 101, { align: "center" });
 
   // Decorative rule
@@ -208,7 +208,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFontSize(16);
   doc.setFont("times", "bold");
   doc.setTextColor(...DARK);
-  doc.text(companyInfo.name || "(Organizacao nao informada)", pageWidth / 2, 175, { align: "center" });
+  doc.text(companyInfo.name || "(Organização não informada)", pageWidth / 2, 175, { align: "center" });
   if (companyInfo.cnpj) {
     doc.setFontSize(10);
     doc.setFont("times", "normal");
@@ -221,7 +221,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFontSize(11);
   doc.setFont("times", "italic");
   doc.setTextColor(...DARK);
-  doc.text(`Periodo de Referencia: ${_years[0]} a ${_years[_years.length - 1]}`, pageWidth / 2, 200, { align: "center" });
+  doc.text(`Período de Referência: ${_years[0]} a ${_years[_years.length - 1]}`, pageWidth / 2, 200, { align: "center" });
   doc.text(`Ano-base: ${companyInfo.baseYear}`, pageWidth / 2, 208, { align: "center" });
 
   // Footer block on cover
@@ -231,14 +231,14 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFontSize(9);
   doc.setFont("times", "normal");
   doc.setTextColor(...GRAY);
-  doc.text("Documento Tecnico - Uso Corporativo e Auditoria Externa", pageWidth / 2, 255, { align: "center" });
+  doc.text("Documento Técnico – Uso Corporativo e Auditoria Externa", pageWidth / 2, 255, { align: "center" });
   doc.setFont("times", "bold");
   doc.setTextColor(...DARK);
   doc.text(`Emitido em ${new Date().toLocaleDateString("pt-BR")}`, pageWidth / 2, 262, { align: "center" });
   doc.setFont("times", "italic");
   doc.setTextColor(...GRAY);
   doc.setFontSize(8);
-  doc.text("Versao 1.0 - Documento gerado eletronicamente", pageWidth / 2, 269, { align: "center" });
+  doc.text("Versão 1.0 – Documento gerado eletronicamente", pageWidth / 2, 269, { align: "center" });
 
   // ===== PAGE 2: ORGANIZATIONAL DETAILS =====
   doc.addPage();
@@ -246,7 +246,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFontSize(16);
   doc.setTextColor(...DARK);
   doc.setFont("times", "bold");
-  doc.text("1. Identificacao da Organizacao", 14, y);
+  doc.text("1. Identificação da Organização", 14, y);
   doc.setDrawColor(...DARK);
   doc.setLineWidth(0.4);
   doc.line(14, y + 2, 196, y + 2);
@@ -255,17 +255,17 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFontSize(10);
 
   const infoRows = [
-    ["Organizacao", companyInfo.name || "(nao informado)"],
-    ["CNPJ", companyInfo.cnpj || "(nao informado)"],
-    ["Setor", companyInfo.sector || "(nao informado)"],
-    ["Abordagem de Consolidacao", CONSOLIDATION_LABELS[companyInfo.consolidationApproach]],
+    ["Organização", companyInfo.name || "(não informado)"],
+    ["CNPJ", companyInfo.cnpj || "(não informado)"],
+    ["Setor", companyInfo.sector || "(não informado)"],
+    ["Abordagem de Consolidação", CONSOLIDATION_LABELS[companyInfo.consolidationApproach]],
     ["Ano-base", String(companyInfo.baseYear)],
-    ["Anos do Inventario", (companyInfo.inventoryYears.length ? companyInfo.inventoryYears.join(", ") : YEARS.join(", "))],
-    ["Responsavel", companyInfo.responsiblePerson || "(nao informado)"],
-    ["E-mail", companyInfo.responsibleEmail || "(nao informado)"],
-    ["Data de Emissao", new Date().toLocaleDateString("pt-BR")],
-    ["Protocolo de Referencia", "GHG Protocol Corporate Standard (WRI/WBCSD)"],
-    ["Ferramenta de Calculo", "Programa Brasileiro GHG Protocol (PBGHGP) - FGV"],
+    ["Anos do Inventário", (companyInfo.inventoryYears.length ? companyInfo.inventoryYears.join(", ") : YEARS.join(", "))],
+    ["Responsável", companyInfo.responsiblePerson || "(não informado)"],
+    ["E-mail", companyInfo.responsibleEmail || "(não informado)"],
+    ["Data de Emissão", new Date().toLocaleDateString("pt-BR")],
+    ["Protocolo de Referência", "GHG Protocol Corporate Standard (WRI/WBCSD)"],
+    ["Ferramenta de Cálculo", "Programa Brasileiro GHG Protocol (PBGHGP) – FGV"],
     ["GWP Utilizado", "AR5 (IPCC Fifth Assessment Report)"],
   ];
 
@@ -302,7 +302,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   const hasProduction = years.some(yr => productionByYear[yr] && productionByYear[yr] > 0);
 
   // Summary table
-  const summaryHead = [["Escopo", ...years.map(String), "Variacao (%)"]];
+  const summaryHead = [["Escopo", ...years.map(String), "Variação (%)"]];
   const summaryBody: (string | number)[][] = [];
 
   for (const scope of [1, 2, 3] as const) {
@@ -368,43 +368,43 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   // ===== ECOVADIS COMPLIANCE PAGE =====
   doc.addPage();
   y = 20;
-  y = addHeader(doc, "Declaracao de Conformidade EcoVadis", y);
+  y = addHeader(doc, "Declaração de Conformidade EcoVadis", y);
 
   // Lead paragraph
   y = drawParagraph(
     doc,
-    "Evidencia de Sustentabilidade para Avaliacao EcoVadis",
+    "Evidencia de Sustentabilidade para Avaliação EcoVadis",
     y,
     { fontSize: 11, font: "bold", color: GREEN, lineHeight: 5.2 }
   );
   y += 1;
   y = drawParagraph(
     doc,
-    "Este documento apresenta o inventario de emissoes de Gases de Efeito Estufa (GEE) da organizacao, elaborado conforme as exigencias da avaliacao de sustentabilidade EcoVadis, especificamente para os criterios ambientais relacionados ao carbono e clima.",
+    "Este documento apresenta o inventário de emissões de Gases de Efeito Estufa (GEE) da organização, elaborado conforme as exigencias da avaliação de sustentabilidade EcoVadis, especificamente para os critérios ambientais relacionados ao carbono e clima.",
     y
   );
   y += 3;
 
   // Methodology block
-  y = drawSubheader(doc, "Metodologia e Padronizacao", y);
+  y = drawSubheader(doc, "Metodologia e Padronização", y);
   y = drawBullet(doc, "Protocolo: GHG Protocol Corporate Standard (WRI/WBCSD)", y);
-  y = drawBullet(doc, "Programa Nacional: Programa Brasileiro GHG Protocol (PBGHGP) - FGV", y);
+  y = drawBullet(doc, "Programa Nacional: Programa Brasileiro GHG Protocol (PBGHGP) – FGV", y);
   y = drawBullet(doc, "GWP Utilizado: AR5 (IPCC Fifth Assessment Report, 2014)", y);
   y = drawBullet(doc, "Gases Incluidos: CO2, CH4, N2O, HFCs, PFCs, SF6, NF3 (Protocolo de Quioto)", y);
-  y = drawBullet(doc, `Abordagem de Consolidacao: ${CONSOLIDATION_LABELS[companyInfo.consolidationApproach]}`, y);
+  y = drawBullet(doc, `Abordagem de Consolidação: ${CONSOLIDATION_LABELS[companyInfo.consolidationApproach]}`, y);
   y += 3;
 
   // Scope coverage block
   y = drawSubheader(doc, "Cobertura Completa dos Escopos", y);
   y = drawBullet(
     doc,
-    `Escopo 1 - Emissoes Diretas: ${fmt(getScopeTotal(sources, 1, latestYear))} tCO2e`,
+    `Escopo 1 - Emissões Diretas: ${fmt(getScopeTotal(sources, 1, latestYear))} tCO2e`,
     y,
-    { secondary: "Combustao estacionaria, movel, emissoes fugitivas, processos industriais." }
+    { secondary: "Combustão estacionária, móvel, emissões fugitivas, processos industriais." }
   );
   y = drawBullet(
     doc,
-    `Escopo 2 - Energia Eletrica (Indiretas): ${fmt(getScopeTotal(sources, 2, latestYear))} tCO2e`,
+    `Escopo 2 - Energia Elétrica (Indiretas): ${fmt(getScopeTotal(sources, 2, latestYear))} tCO2e`,
     y,
     { secondary: "Abordagem location-based e market-based, quando aplicavel." }
   );
@@ -412,7 +412,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     doc,
     `Escopo 3 - Outras Indiretas: ${fmt(getScopeTotal(sources, 3, latestYear))} tCO2e`,
     y,
-    { secondary: "Cadeia de valor, logistica, viagens a servico, residuos, etc." }
+    { secondary: "Cadeia de valor, logística, viagens a serviço, resíduos, etc." }
   );
   y += 2;
 
@@ -426,7 +426,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFont("times", "bold");
   doc.setTextColor(...GREEN);
   doc.text(
-    `EMISSOES TOTAIS REPORTADAS: ${fmt(getTotalEmissions(sources, latestYear))} tCO2e (${latestYear})`,
+    `EMISSÕES TOTAIS REPORTADAS: ${fmt(getTotalEmissions(sources, latestYear))} tCO2e (${latestYear})`,
     105,
     y + 2,
     { align: "center" }
@@ -444,7 +444,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       const s2Int = getScopeTotal(sources, 2, latestYear) / vol;
       const s3Int = getScopeTotal(sources, 3, latestYear) / vol;
 
-      y = drawBullet(doc, `Producao ${latestYear}: ${fmt(vol)} t`, y);
+      y = drawBullet(doc, `Produção ${latestYear}: ${fmt(vol)} t`, y);
       y = drawBullet(
         doc,
         `Intensidade Total: ${totalInt.toFixed(4)} tCO2e/t produzida`,
@@ -457,7 +457,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       y += 1;
       y = drawParagraph(
         doc,
-        "Indicadores de intensidade desacoplam desempenho ambiental de flutuacoes de demanda, demonstrando melhoria real na eficiencia mesmo em cenarios de variacao de producao.",
+        "Indicadores de intensidade desacoplam desempenho ambiental de flutuacoes de demanda, demonstrando melhoria real na eficiência mesmo em cenários de variação de produção.",
         y,
         { font: "italic", color: GRAY, fontSize: 8 }
       );
@@ -465,7 +465,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   } else {
     y = drawParagraph(
       doc,
-      "NOTA: Cadastre dados de producao na aba 'Desempenho' para gerar indicadores de intensidade (tCO2e/t) que enriquecem a submissao EcoVadis.",
+      "NOTA: Cadastre dados de produção na aba 'Desempenho' para gerar indicadores de intensidade (tCO2e/t) que enriquecem a submissão EcoVadis.",
       y,
       { font: "italic", color: GRAY, fontSize: 8 }
     );
@@ -474,28 +474,28 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
   // Document validity section
   y = drawSubheader(doc, "Validade do Documento para EcoVadis", y);
-  y = drawBullet(doc, "Tipo de Documento Aceito: Inventario de GEE com metodologia transparente", y);
-  y = drawBullet(doc, "Validade: 12 meses a partir da data de emissao (recomendado: inventario anual)", y);
-  y = drawBullet(doc, "Formato: PDF auditavel com todos os calculos e dados de atividade detalhados", y);
-  y = drawBullet(doc, "Submissao: Anexar este PDF na secao 'Meio Ambiente' do questionario EcoVadis", y);
+  y = drawBullet(doc, "Tipo de Documento Aceito: Inventário de GEE com metodologia transparente", y);
+  y = drawBullet(doc, "Validade: 12 meses a partir da data de emissão (recomendado: inventário anual)", y);
+  y = drawBullet(doc, "Formato: PDF auditável com todos os calculos e dados de atividade detalhados", y);
+  y = drawBullet(doc, "Submissão: Anexar este PDF na seção 'Meio Ambiente' do questionario EcoVadis", y);
   y += 3;
 
   y = drawSubheader(doc, "Documentos Suportados Incluidos", y);
   [
-    "Resumo executivo com emissoes totais por escopo e ano",
-    "Evolucao grafica das emissoes (tendencias historicas)",
-    "Analise de intensidade (desempenho real desacoplado de demanda)",
-    "Inventario detalhado por fonte, categoria e gas",
+    "Resumo executivo com emissões totais por escopo e ano",
+    "Evolução grafica das emissões (tendências históricas)",
+    "Análise de intensidade (desempenho real desacoplado de demanda)",
+    "Inventário detalhado por fonte, categoria e gas",
     "Dados de atividade com rastreabilidade completa",
-    "Metas de reducao e plano de acoes (se cadastrados)",
-    "Notas metodologicas e declaracao de conformidade",
-    "Certificados de verificacao externa (se disponiveis)",
+    "Metas de redução e plano de ações (se cadastrados)",
+    "Notas metodológicas e declaração de conformidade",
+    "Certificados de verificação externa (se disponíveis)",
   ].forEach(item => { y = drawBullet(doc, item, y); });
   y += 3;
 
   y = drawParagraph(
     doc,
-    `Contato do Responsavel pelo Inventario: ${companyInfo.responsibleEmail || "(nao informado)"}`,
+    `Contato do Responsável pelo Inventário: ${companyInfo.responsibleEmail || "(não informado)"}`,
     y,
     { font: "italic", color: GRAY, fontSize: 9 }
   );
@@ -508,18 +508,18 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     doc.setFontSize(10);
     doc.setTextColor(...GREEN);
     doc.setFont("times", "bold");
-    doc.text("CERTIFICADOS DE VERIFICACAO EXTERNA", 14, y);
+    doc.text("CERTIFICADOS DE VERIFICAÇÃO EXTERNA", 14, y);
     y += 8;
 
     const CERT_LABELS: Record<string, string> = {
       iso_14064: "ISO 14064",
-      third_party: "Verificacao de Terceira Parte",
+      third_party: "Verificação de Terceira Parte",
       carbon_trust: "Carbon Trust",
       sbti: "SBTi Validation",
       other: "Outro",
     };
 
-    const certHead = [["Tipo", "Orgao Emissor", "Emissao", "Validade", "Status"]];
+    const certHead = [["Tipo", "Órgão Emissor", "Emissão", "Validade", "Status"]];
     const today = new Date();
     const certBody = certificates.map(c => {
       const isExpired = c.expiry_date ? new Date(c.expiry_date) < today : false;
@@ -559,13 +559,13 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     doc.setFontSize(7);
     doc.setTextColor(...GRAY);
     doc.setFont("times", "italic");
-    doc.text("Nota: Certificados de verificacao externa fortalecem a credibilidade do inventario perante a avaliacao EcoVadis.", 14, y);
+    doc.text("Nota: Certificados de verificação externa fortalecem a credibilidade do inventário perante a avaliação EcoVadis.", 14, y);
   }
 
   // ===== CHARTS PAGE =====
   doc.addPage();
   y = 20;
-  y = addHeader(doc, "Visualizacao Grafica das Emissoes", y);
+  y = addHeader(doc, "Visualização Grafica das Emissões", y);
 
   // Soft helper to draw a rounded panel as background for charts
   const drawPanel = (x: number, py: number, w: number, h: number, title?: string, subtitle?: string) => {
@@ -596,7 +596,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
   // ---------- Chart 1: Stacked bars (full width) ----------
   const panel1X = 14, panel1Y = y + 2, panel1W = 182, panel1H = 92;
-  drawPanel(panel1X, panel1Y, panel1W, panel1H, "Emissoes por Escopo (tCO2e)", `Evolucao consolidada do periodo ${years[0]} - ${years[years.length - 1]}`);
+  drawPanel(panel1X, panel1Y, panel1W, panel1H, "Emissões por Escopo (tCO2e)", `Evolução consolidada do período ${years[0]} - ${years[years.length - 1]}`);
 
   const c1Left = panel1X + 22;
   const c1Top = panel1Y + 16;
@@ -698,7 +698,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
   // ---------- Chart 2 (left): Donut for latest year ----------
   const panel2X = 14, panel2Y = y, panel2W = 88, panel2H = 78;
-  drawPanel(panel2X, panel2Y, panel2W, panel2H, `Distribuicao ${latestYear}`, "Participacao por escopo");
+  drawPanel(panel2X, panel2Y, panel2W, panel2H, `Distribuição ${latestYear}`, "Participação por escopo");
 
   const pieCx = panel2X + panel2W / 2;
   const pieCy = panel2Y + panel2H / 2 + 4;
@@ -760,7 +760,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
   // ---------- Chart 3 (right): Line chart trend ----------
   const panel3X = 108, panel3Y = y, panel3W = 88, panel3H = 78;
-  drawPanel(panel3X, panel3Y, panel3W, panel3H, "Tendencia por Escopo", "Evolucao anual (tCO2e)");
+  drawPanel(panel3X, panel3Y, panel3W, panel3H, "Tendência por Escopo", "Evolução anual (tCO2e)");
 
   const c3Left = panel3X + 14;
   const c3Top = panel3Y + 16;
@@ -843,7 +843,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFont("times", "italic");
   doc.setTextColor(...GRAY);
   doc.text(
-    "Graficos elaborados a partir dos dados consolidados do inventario. CO2 biogenico reportado separadamente.",
+    "Graficos elaborados a partir dos dados consolidados do inventário. CO2 biogenico reportado separadamente.",
     14,
     y + 3
   );
@@ -853,20 +853,20 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   if (hasProduction) {
     doc.addPage();
     y = 20;
-    y = addHeader(doc, "Analise de Intensidade (tCO2e / t produzida)", y);
+    y = addHeader(doc, "Análise de Intensidade (tCO2e / t produzida)", y);
 
     doc.setFontSize(8);
     doc.setTextColor(...GRAY);
     doc.setFont("times", "italic");
-    doc.text("Indicadores de intensidade permitem avaliar o desempenho real de emissoes, desacoplando variacoes de demanda/producao.", 14, y);
+    doc.text("Indicadores de intensidade permitem avaliar o desempenho real de emissões, desacoplando variacoes de demanda/produção.", 14, y);
     y += 6;
 
     // Intensity table
-    const intHead = [["Indicador", ...years.map(String), "Variacao (%)"]];
+    const intHead = [["Indicador", ...years.map(String), "Variação (%)"]];
     const intBody: (string | number)[][] = [];
 
     // Production row
-    const prodRow: (string | number)[] = ["Producao (t)"];
+    const prodRow: (string | number)[] = ["Produção (t)"];
     years.forEach(yr => prodRow.push(fmt(productionByYear[yr] || 0)));
     prodRow.push("-");
     intBody.push(prodRow);
@@ -925,7 +925,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     const intChartW = 160;
     const intChartX = 25;
 
-    y = addHeader(doc, "Tendencia de Intensidade por Escopo", y);
+    y = addHeader(doc, "Tendência de Intensidade por Escopo", y);
 
     const intValues = years.map(yr => {
       const vol = productionByYear[yr] || 0;
@@ -1017,7 +1017,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     doc.setFontSize(7);
     doc.setTextColor(...GRAY);
     doc.setFont("times", "italic");
-    const note = "NOTA: A intensidade de emissoes (tCO2e/t produzida) permite avaliar o desempenho ambiental independente de flutuacoes de demanda. Uma reducao na intensidade indica melhoria real na eficiencia, mesmo que as emissoes absolutas aumentem em funcao de maior producao.";
+    const note = "NOTA: A intensidade de emissões (tCO2e/t produzida) permite avaliar o desempenho ambiental independente de flutuacoes de demanda. Uma redução na intensidade indica melhoria real na eficiência, mesmo que as emissões absolutas aumentem em função de maior produção.";
     const noteLines = doc.splitTextToSize(note, 178);
     doc.text(noteLines, 14, y);
   }
@@ -1032,7 +1032,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     if (scopeSources.length === 0) {
       doc.setFontSize(9);
       doc.setTextColor(...GRAY);
-      doc.text("Nenhuma fonte de emissao cadastrada neste escopo.", 14, y);
+      doc.text("Nenhuma fonte de emissão cadastrada neste escopo.", 14, y);
       continue;
     }
 
@@ -1053,7 +1053,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       doc.text(cat.description, 14, y + 4);
       y += 9;
 
-      const head = [["Fonte", "Gas", "Unidade", "Fator Emissao", "GWP", "Metodologia", "Biomassa", ...years.map(yr => `${yr}\n(tCO2e)`)]];
+      const head = [["Fonte", "Gás", "Unidade", "Fator Emissão", "GWP", "Metodologia", "Biomassa", ...years.map(yr => `${yr}\n(tCO2e)`)]];
       const body = catSources.map(s => [
         s.source,
         s.gas,
@@ -1061,7 +1061,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
         `${s.emissionFactor} ${s.emissionFactorUnit}`,
         String(s.gwp),
         s.methodology,
-        s.isBiomass ? "Sim" : "Nao",
+        s.isBiomass ? "Sim" : "Não",
         ...years.map(yr => fmt(s.years[yr]?.emission || 0)),
       ]);
 
@@ -1107,7 +1107,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFontSize(7);
   doc.setTextColor(...GRAY);
   doc.setFont("times", "italic");
-  doc.text("Esta secao apresenta os dados de atividade utilizados no calculo das emissoes, garantindo rastreabilidade para auditoria.", 14, y);
+  doc.text("Esta seção apresenta os dados de atividade utilizados no cálculo das emissões, garantindo rastreabilidade para auditoria.", 14, y);
   y += 6;
 
   const actHead = [["Escopo", "Categoria", "Fonte", "Unidade", ...years.map(yr => `${yr}\n(Dado Ativ.)`), ...years.map(yr => `${yr}\n(tCO2e)`)]];
@@ -1133,18 +1133,18 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   // ===== METHODOLOGY =====
   doc.addPage();
   y = 20;
-  y = addHeader(doc, "Notas Metodologicas", y);
+  y = addHeader(doc, "Notas Metodológicas", y);
 
   const methodNotes = [
-    "Este inventario foi elaborado conforme o GHG Protocol Corporate Standard (WRI/WBCSD) e as diretrizes do Programa Brasileiro GHG Protocol (PBGHGP) da FGV.",
-    `Abordagem de consolidacao: ${CONSOLIDATION_LABELS[companyInfo.consolidationApproach]}.`,
+    "Este inventário foi elaborado conforme o GHG Protocol Corporate Standard (WRI/WBCSD) e as diretrizes do Programa Brasileiro GHG Protocol (PBGHGP) da FGV.",
+    `Abordagem de consolidação: ${CONSOLIDATION_LABELS[companyInfo.consolidationApproach]}.`,
     "Os potenciais de aquecimento global (GWP) utilizados sao do AR5 (IPCC Fifth Assessment Report, 2014).",
     "Os gases reportados incluem: CO2, CH4, N2O, HFCs, PFCs, SF6 e NF3, conforme Protocolo de Quioto e Emenda de Doha.",
-    "Emissoes de CO2 biogenico (biomassa) sao reportadas separadamente, conforme orientacao do GHG Protocol.",
-    "Os fatores de emissao utilizados provem de fontes oficiais: IPCC 2006, MCTI, DEFRA, Ecoinvent e publicacoes setoriais.",
-    `Ano-base: ${companyInfo.baseYear}. Anos cobertos pelo inventario: ${years.join(", ")}.`,
-    "Os calculos seguem a formula: Emissao (tCO2e) = Dado de Atividade x Fator de Emissao x GWP.",
-    "Referencia tecnica: Ferramenta de Calculo GHG Protocol - FGV/GVces.",
+    "Emissões de CO2 biogenico (biomassa) sao reportadas separadamente, conforme orientacao do GHG Protocol.",
+    "Os fatores de emissão utilizados provem de fontes oficiais: IPCC 2006, MCTI, DEFRA, Ecoinvent e publicacoes setoriais.",
+    `Ano-base: ${companyInfo.baseYear}. Anos cobertos pelo inventário: ${years.join(", ")}.`,
+    "Os calculos seguem a formula: Emissão (tCO2e) = Dado de Atividade x Fator de Emissão x GWP.",
+    "Referência técnica: Ferramenta de Cálculo GHG Protocol - FGV/GVces.",
   ];
 
   doc.setFontSize(9);
@@ -1170,9 +1170,9 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     if (y < 30) y = 20;
     doc.addPage();
     y = 20;
-    y = addHeader(doc, "Metas de Reducao", y);
+    y = addHeader(doc, "Metas de Redução", y);
 
-    const tgtHead = [["Escopo", "Ano-base", "Ano-meta", "Reducao (%)", "Tipo", "Metrica Intensidade"]];
+    const tgtHead = [["Escopo", "Ano-base", "Ano-meta", "Redução (%)", "Tipo", "Métrica Intensidade"]];
     const tgtBody = targets.map(t => [
       `Escopo ${t.scope}`,
       String(t.baseYear),
@@ -1198,9 +1198,9 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   if (actions.length > 0) {
     y = checkPage(doc, y, 40);
     if (y > 240) { doc.addPage(); y = 20; }
-    y = addHeader(doc, "Plano de Acoes de Reducao", y);
+    y = addHeader(doc, "Plano de Ações de Redução", y);
 
-    const actionsHead = [["Acao", "Escopo", "Reducao Est. (tCO2e)", "Status", "Prazo", "Responsavel", "Investimento (R$)"]];
+    const actionsHead = [["Ação", "Escopo", "Redução Est. (tCO2e)", "Status", "Prazo", "Responsável", "Investimento (R$)"]];
     const actionsBody = actions.map(a => [
       a.title,
       `E${a.scope}`,
@@ -1227,13 +1227,13 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   // ===== DECLARATION =====
   doc.addPage();
   y = 20;
-  y = addHeader(doc, "Declaracao de Verificacao", y);
+  y = addHeader(doc, "Declaração de Verificação", y);
 
   // Body paragraphs
   const declarationParas = [
-    "Declaro que as informacoes contidas neste inventario de emissoes de gases de efeito estufa foram elaboradas em conformidade com os principios e diretrizes do GHG Protocol Corporate Standard (WRI/WBCSD) e do Programa Brasileiro GHG Protocol (PBGHGP) da FGV.",
-    "Os dados de atividade, fatores de emissao e metodologias de calculo utilizados estao devidamente documentados e disponiveis para verificacao independente por organismo de terceira parte.",
-    "Este documento foi gerado eletronicamente e constitui registro auditavel do inventario de emissoes da organizacao.",
+    "Declaro que as informacoes contidas neste inventário de emissões de gases de efeito estufa foram elaboradas em conformidade com os principios e diretrizes do GHG Protocol Corporate Standard (WRI/WBCSD) e do Programa Brasileiro GHG Protocol (PBGHGP) da FGV.",
+    "Os dados de atividade, fatores de emissão e metodologias de cálculo utilizados estao devidamente documentados e disponíveis para verificação independente por organismo de terceira parte.",
+    "Este documento foi gerado eletronicamente e constitui registro auditável do inventário de emissões da organização.",
   ];
   declarationParas.forEach(p => {
     y = drawParagraph(doc, p, y, { lineHeight: 5 });
@@ -1257,7 +1257,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFontSize(8);
   doc.setFont("times", "italic");
   doc.setTextColor(...GRAY);
-  doc.text("Assinatura do Responsavel", 14, y);
+  doc.text("Assinatura do Responsável", 14, y);
   y += 8;
 
   // Signatory details block
@@ -1282,7 +1282,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   // ===== FOOTER on all pages (legal report style) =====
   const totalPages = doc.getNumberOfPages();
   const issuedDate = new Date().toLocaleDateString("pt-BR");
-  const orgName = companyInfo.name || "Organizacao";
+  const orgName = companyInfo.name || "Organização";
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
     if (i === 1) {
@@ -1312,21 +1312,21 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
     doc.setFont("times", "normal");
     doc.setTextColor(...GRAY);
-    doc.text(`Pagina ${i} / ${totalPages}`, pageWidth - 14, 287, { align: "right" });
+    doc.text(`Página ${i} / ${totalPages}`, pageWidth - 14, 287, { align: "right" });
 
     // Line 2: standard reference (centered)
     doc.setFontSize(7);
     doc.setFont("times", "italic");
     doc.setTextColor(...GRAY);
     doc.text(
-      `Inventario Corporativo de GEE  ·  GHG Protocol Corporate Standard  ·  PBGHGP / FGV  ·  Emitido em ${issuedDate}`,
+      `Inventário Corporativo de GEE  ·  GHG Protocol Corporate Standard  ·  PBGHGP / FGV  ·  Emitido em ${issuedDate}`,
       pageWidth / 2,
       292,
       { align: "center" }
     );
   }
 
-  const fileName = `Inventario_GEE_${companyInfo.name?.replace(/\s+/g, "_") || "Organizacao"}_${new Date().toISOString().slice(0, 10)}.pdf`;
+  const fileName = `Inventário_GEE_${companyInfo.name?.replace(/\s+/g, "_") || "Organização"}_${new Date().toISOString().slice(0, 10)}.pdf`;
   if (mode === "blob") {
     const blob = doc.output("blob");
     return { blob, url: URL.createObjectURL(blob), fileName };
