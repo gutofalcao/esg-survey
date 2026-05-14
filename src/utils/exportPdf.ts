@@ -1288,7 +1288,11 @@ export function exportInventoryPdf(data: ExportData, options: { mode?: "save" | 
     );
   }
 
-  // Save
   const fileName = `Inventario_GEE_${companyInfo.name?.replace(/\s+/g, "_") || "Organizacao"}_${new Date().toISOString().slice(0, 10)}.pdf`;
+  if (mode === "blob") {
+    const blob = doc.output("blob");
+    return { blob, url: URL.createObjectURL(blob), fileName };
+  }
   doc.save(fileName);
+  return { fileName };
 }
