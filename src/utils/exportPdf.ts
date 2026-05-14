@@ -1293,14 +1293,11 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       continue;
     }
 
-    // Discreet logo on top-left of every internal page (preserves layout)
+    // Discreet logo on top-left of every internal page
     if (logoDataUrl) {
-      const lw = 14;
-      const lh = 11;
-      // Subtle white backdrop to avoid contrast issues with content
-      doc.setFillColor(255, 255, 255);
-      doc.rect(10, 4, lw + 4, lh + 2, "F");
-      doc.addImage(logoDataUrl, "JPEG", 12, 5, lw, lh, undefined, "FAST");
+      const lw = 13;
+      const lh = 10.6;
+      doc.addImage(logoDataUrl, "JPEG", 12, 4, lw, lh, undefined, "FAST");
     }
 
     // Two-line footer to avoid overlap and truncation
