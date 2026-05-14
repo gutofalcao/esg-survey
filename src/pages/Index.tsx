@@ -86,54 +86,55 @@ const Index = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b bg-card/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="container flex items-center justify-between py-4 gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center shrink-0">
-              <Leaf className="h-5 w-5 text-primary-foreground" />
+      <Tabs defaultValue="overview" className="space-y-6">
+        <header className="border-b bg-card sticky top-0 z-20 shadow-sm">
+          <div className="container flex items-center justify-between py-3 gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-9 w-9 rounded-lg bg-primary flex items-center justify-center shrink-0">
+                <Leaf className="h-5 w-5 text-primary-foreground" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-base font-display font-bold tracking-tight truncate">
+                  {companyInfo.name || "Inventário GEE"}
+                </h1>
+                <p className="text-xs text-muted-foreground truncate">
+                  Protocolo GHG · Corporate Standard · {companyInfo.consolidationApproach === "controle_operacional" ? "Controle Operacional" : companyInfo.consolidationApproach === "controle_financeiro" ? "Controle Financeiro" : "Participação Societária"}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h1 className="text-lg font-display font-bold tracking-tight truncate">
-                {companyInfo.name || "Inventário GEE"}
-              </h1>
-              <p className="text-xs text-muted-foreground truncate">
-                Protocolo GHG · Corporate Standard · {companyInfo.consolidationApproach === "controle_operacional" ? "Controle Operacional" : companyInfo.consolidationApproach === "controle_financeiro" ? "Controle Financeiro" : "Participação Societária"}
-              </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-2"
+                onClick={() => exportInventoryPdf({ sources, actions, targets, companyInfo, production, certificates })}
+              >
+                <FileDown className="h-4 w-4" />
+                <span className="hidden sm:inline">Exportar PDF</span>
+              </Button>
+              <OrgSwitcher />
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-2"
-              onClick={() => exportInventoryPdf({ sources, actions, targets, companyInfo, production, certificates })}
-            >
-              <FileDown className="h-4 w-4" />
-              <span className="hidden sm:inline">Exportar PDF</span>
-            </Button>
-            <OrgSwitcher />
+          <div className="border-t bg-card">
+            <div className="container py-1.5 overflow-x-auto">
+              <TabsList className="h-auto gap-0.5 p-1 bg-muted/60 flex-nowrap w-max">
+                <TabsTrigger value="overview" className="text-xs px-2.5 py-1 whitespace-nowrap">Visão Geral</TabsTrigger>
+                <TabsTrigger value="scope1" className="text-xs px-2.5 py-1 whitespace-nowrap">Escopo 1</TabsTrigger>
+                <TabsTrigger value="scope2" className="text-xs px-2.5 py-1 whitespace-nowrap">Escopo 2</TabsTrigger>
+                <TabsTrigger value="scope3" className="text-xs px-2.5 py-1 whitespace-nowrap">Escopo 3</TabsTrigger>
+                <TabsTrigger value="inventory" className="text-xs px-2.5 py-1 whitespace-nowrap">Inventário</TabsTrigger>
+                <TabsTrigger value="monitoring" className="text-xs px-2.5 py-1 whitespace-nowrap">Monitoramento</TabsTrigger>
+                <TabsTrigger value="performance" className="text-xs px-2.5 py-1 whitespace-nowrap">Desempenho</TabsTrigger>
+                <TabsTrigger value="ecovadis" className="text-xs px-2.5 py-1 whitespace-nowrap">EcoVadis</TabsTrigger>
+                <TabsTrigger value="targets" className="text-xs px-2.5 py-1 whitespace-nowrap">Metas & Ações</TabsTrigger>
+                <TabsTrigger value="company" className="text-xs px-2.5 py-1 whitespace-nowrap">Organização</TabsTrigger>
+              </TabsList>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="container py-8 space-y-8">
-        <EmissionsSummary sources={sources} />
-
-        <Tabs defaultValue="overview" className="space-y-6">
-          <div className="sticky top-[72px] z-10 -mx-4 px-4 py-2 bg-background/85 backdrop-blur-sm border-b border-border">
-            <TabsList className="flex-wrap h-auto gap-1">
-              <TabsTrigger value="overview">Visão Geral</TabsTrigger>
-              <TabsTrigger value="scope1">Escopo 1</TabsTrigger>
-              <TabsTrigger value="scope2">Escopo 2</TabsTrigger>
-              <TabsTrigger value="scope3">Escopo 3</TabsTrigger>
-              <TabsTrigger value="inventory">Inventário</TabsTrigger>
-              <TabsTrigger value="monitoring">Monitoramento</TabsTrigger>
-              <TabsTrigger value="performance">Desempenho</TabsTrigger>
-              <TabsTrigger value="ecovadis">EcoVadis</TabsTrigger>
-              <TabsTrigger value="targets">Metas & Acoes</TabsTrigger>
-              <TabsTrigger value="company">Organizacao</TabsTrigger>
-            </TabsList>
-          </div>
+        <main className="container py-6 space-y-8">
+          <EmissionsSummary sources={sources} />
 
           <TabsContent value="overview" className="space-y-6">
             <EmissionsChart sources={sources} />
@@ -263,8 +264,8 @@ const Index = () => {
           <TabsContent value="company">
             <CompanyInfoForm companyInfo={companyInfo} onSave={saveCompanyInfo} />
           </TabsContent>
-        </Tabs>
-      </main>
+        </main>
+      </Tabs>
     </div>
   );
 };
