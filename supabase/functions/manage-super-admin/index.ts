@@ -85,7 +85,8 @@ Deno.serve(async (req) => {
     if (body.action === "promote") {
       const { error } = await admin.from("user_roles").insert({ user_id: targetId, role: "super_admin" });
       if (error && !error.message.includes("duplicate")) {
-        return new Response(JSON.stringify({ error: error.message }), {
+        console.error("promote_super_admin insert error:", error);
+        return new Response(JSON.stringify({ error: "Não foi possível promover o usuário." }), {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
@@ -111,7 +112,8 @@ Deno.serve(async (req) => {
       }
       const { error } = await admin.from("user_roles").delete().eq("user_id", targetId).eq("role", "super_admin");
       if (error) {
-        return new Response(JSON.stringify({ error: error.message }), {
+        console.error("demote_super_admin delete error:", error);
+        return new Response(JSON.stringify({ error: "Não foi possível rebaixar o usuário." }), {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
@@ -133,7 +135,8 @@ Deno.serve(async (req) => {
       status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    return new Response(JSON.stringify({ error: (e as Error).message }), {
+    console.error("manage-super-admin unexpected error:", e);
+    return new Response(JSON.stringify({ error: "Ocorreu um erro interno." }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
