@@ -1172,28 +1172,48 @@ export function exportInventoryPdf(data: ExportData) {
   // ===== FOOTER on all pages (legal report style) =====
   const totalPages = doc.getNumberOfPages();
   const issuedDate = new Date().toLocaleDateString("pt-BR");
+  const orgName = companyInfo.name || "Organizacao";
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
-    // Skip footer rule on cover (i === 1) to preserve cover layout
-    if (i > 1) {
-      doc.setDrawColor(...GRAY);
-      doc.setLineWidth(0.2);
-      doc.line(14, 285, 196, 285);
-    }
-    doc.setFontSize(8);
-    doc.setTextColor(...GRAY);
-    doc.setFont("times", "italic");
-    if (i > 1) {
-      doc.text(`${companyInfo.name || "Organizacao"} - Inventario Corporativo de GEE`, 14, 290);
-      doc.setFont("times", "normal");
-      doc.text(`GHG Protocol / PBGHGP-FGV`, pageWidth / 2, 290, { align: "center" });
-      doc.setFont("times", "bold");
-      doc.text(`Pagina ${i} de ${totalPages}`, 196, 290, { align: "right" });
-    } else {
-      // On cover, show only discreet emission line at very bottom
+    if (i === 1) {
+      doc.setFontSize(8);
       doc.setFont("times", "italic");
-      doc.text(`Documento emitido em ${issuedDate}`, pageWidth / 2, 280, { align: "center" });
+      doc.setTextColor(...GRAY);
+      doc.text(`Documento emitido em ${issuedDate}`, pageWidth / 2, 278, { align: "center" });
+      continue;
     }
+
+    // Two-line footer to avoid overlap and truncation
+    doc.setDrawColor(...GRAY);
+    doc.setLineWidth(0.2);
+    doc.line(14, 282, pageWidth - 14, 282);
+
+    // Line 1: organization (left, truncated if needed) + page number (right)
+    doc.setFontSize(7.5);
+    doc.setTextColor(...DARK);
+    doc.setFont("times", "bold");
+    let leftLabel = orgName;
+    const maxLeftWidth = 110;
+    while (doc.getTextWidth(leftLabel) > maxLeftWidth && leftLabel.length > 4) {
+      leftLabel = leftLabel.slice(0, -2);
+    }
+    if (leftLabel !== orgName) leftLabel = leftLabel.trimEnd() + "…";
+    doc.text(leftLabel, 14, 287);
+
+    doc.setFont("times", "normal");
+    doc.setTextColor(...GRAY);
+    doc.text(`Pagina ${i} / ${totalPages}`, pageWidth - 14, 287, { align: "right" });
+
+    // Line 2: standard reference (centered)
+    doc.setFontSize(7);
+    doc.setFont("times", "italic");
+    doc.setTextColor(...GRAY);
+    doc.text(
+      `Inventario Corporativo de GEE  ·  GHG Protocol Corporate Standard  ·  PBGHGP / FGV  ·  Emitido em ${issuedDate}`,
+      pageWidth / 2,
+      292,
+      { align: "center" }
+    );
   }
 
   // Save
