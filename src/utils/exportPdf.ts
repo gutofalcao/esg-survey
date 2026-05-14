@@ -116,8 +116,9 @@ function drawBullet(doc: jsPDF, text: string, y: number, opts: { secondary?: str
   return y + 1.5;
 }
 
-export function exportInventoryPdf(data: ExportData) {
+export function exportInventoryPdf(data: ExportData, options: { mode?: "save" | "blob" } = {}) {
   const { sources, actions, targets, companyInfo, production = [], certificates = [] } = data;
+  const { mode = "save" } = options;
   const doc = new jsPDF("p", "mm", "a4");
   const pageWidth = 210;
 
