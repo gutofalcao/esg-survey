@@ -170,6 +170,13 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setLineWidth(0.2);
   doc.line(40, 33, pageWidth - 40, 33);
 
+  // Organization logo on cover (if available)
+  if (logoDataUrl) {
+    const lw = 38;
+    const lh = 32;
+    doc.addImage(logoDataUrl, "JPEG", (pageWidth - lw) / 2, 40, lw, lh, undefined, "FAST");
+  }
+
   // Main title
   doc.setTextColor(...DARK);
   doc.setFontSize(26);
