@@ -457,7 +457,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       y += 1;
       y = drawParagraph(
         doc,
-        "Indicadores de intensidade desacoplam desempenho ambiental de flutuacoes de demanda, demonstrando melhoria real na eficiência mesmo em cenários de variação de produção.",
+        "Indicadores de intensidade desacoplam o desempenho ambiental das flutuações de demanda, permitindo identificar ganhos reais de eficiência ainda que as emissões absolutas variem em função do volume produzido.",
         y,
         { font: "italic", color: GRAY, fontSize: 8 }
       );
@@ -858,7 +858,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     doc.setFontSize(8);
     doc.setTextColor(...GRAY);
     doc.setFont("times", "italic");
-    doc.text("Indicadores de intensidade permitem avaliar o desempenho real de emissões, desacoplando variacoes de demanda/produção.", 14, y);
+    doc.text("Indicadores de intensidade permitem avaliar o desempenho real de emissões, desacoplando-o das variações de demanda e produção.", 14, y);
     y += 6;
 
     // Intensity table
@@ -1017,7 +1017,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     doc.setFontSize(7);
     doc.setTextColor(...GRAY);
     doc.setFont("times", "italic");
-    const note = "NOTA: A intensidade de emissões (tCO2e/t produzida) permite avaliar o desempenho ambiental independente de flutuacoes de demanda. Uma redução na intensidade indica melhoria real na eficiência, mesmo que as emissões absolutas aumentem em função de maior produção.";
+    const note = "NOTA: A intensidade de emissões (tCO2e/t produzida) permite avaliar o desempenho ambiental de forma independente das flutuações de demanda. A queda do indicador evidencia ganho real de eficiência — inclusive quando as emissões absolutas crescem em função do aumento de produção.";
     const noteLines = doc.splitTextToSize(note, 178);
     doc.text(noteLines, 14, y);
   }
