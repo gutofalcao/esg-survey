@@ -1,0 +1,8 @@
+# Inventário GEE
+
+> Plataforma web para elaboração de inventários de emissões de gases de efeito estufa (GEE), alinhada ao Programa Brasileiro GHG Protocol (FGV), cobrindo Escopos 1, 2 e 3 com monitoramento mensal e relatórios auditáveis.
+
+## Pages
+
+- [Início](/): Painel principal do inventário, formulários de Escopos 1, 2 e 3, dashboards e exportação de relatórios.
+- [Entrar](/auth): Login e cadastro de usuários.
