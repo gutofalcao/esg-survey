@@ -149,7 +149,7 @@ const Index = () => {
 
           <TabsContent value="overview" className="space-y-6">
             <EmissionsChart sources={sources} years={orgYears} selectedYear={overviewYear} />
-            <IntensityDashboard sources={sources} production={production} />
+            <IntensityDashboard sources={sources} production={production} years={orgYears} />
           </TabsContent>
 
           <TabsContent value="scope1" className="space-y-6">
@@ -240,7 +240,7 @@ const Index = () => {
               onRemove={removeProduction}
               years={orgYears}
             />
-            <IntensityDashboard sources={sources} production={production} />
+            <IntensityDashboard sources={sources} production={production} years={orgYears} />
           </TabsContent>
 
           <TabsContent value="ecovadis" className="space-y-6">
