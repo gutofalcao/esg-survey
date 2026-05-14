@@ -263,6 +263,10 @@ const Index = () => {
             />
           </TabsContent>
 
+          <TabsContent value="validation">
+            <MethodologyValidation sources={sources} companyInfo={companyInfo} />
+          </TabsContent>
+
           <TabsContent value="company">
             <CompanyInfoForm companyInfo={companyInfo} onSave={saveCompanyInfo} />
           </TabsContent>
