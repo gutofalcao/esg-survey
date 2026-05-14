@@ -526,13 +526,44 @@ export function exportInventoryPdf(data: ExportData) {
   // ===== CHARTS PAGE =====
   doc.addPage();
   y = 20;
-  y = addHeader(doc, "Evolucao das Emissoes por Escopo", y);
+  y = addHeader(doc, "Visualizacao Grafica das Emissoes", y);
 
-  // --- Stacked Bar Chart ---
-  const chartX = 20;
-  const chartY = y + 5;
-  const chartW = 110;
-  const chartH = 80;
+  // Soft helper to draw a rounded panel as background for charts
+  const drawPanel = (x: number, py: number, w: number, h: number, title?: string, subtitle?: string) => {
+    doc.setFillColor(250, 250, 248);
+    doc.setDrawColor(220, 220, 215);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(x, py, w, h, 2, 2, "FD");
+    if (title) {
+      doc.setFontSize(10);
+      doc.setFont("times", "bold");
+      doc.setTextColor(...DARK);
+      doc.text(title, x + 4, py + 6);
+    }
+    if (subtitle) {
+      doc.setFontSize(7.5);
+      doc.setFont("times", "italic");
+      doc.setTextColor(...GRAY);
+      doc.text(subtitle, x + 4, py + 10.5);
+    }
+  };
+
+  // Lighten a color (mix with white) – used for gradient-like top of bars
+  const lighten = (c: readonly [number, number, number], pct: number): [number, number, number] => [
+    Math.round(c[0] + (255 - c[0]) * pct),
+    Math.round(c[1] + (255 - c[1]) * pct),
+    Math.round(c[2] + (255 - c[2]) * pct),
+  ];
+
+  // ---------- Chart 1: Stacked bars (full width) ----------
+  const panel1X = 14, panel1Y = y + 2, panel1W = 182, panel1H = 92;
+  drawPanel(panel1X, panel1Y, panel1W, panel1H, "Emissoes por Escopo (tCO2e)", `Evolucao consolidada do periodo ${years[0]} - ${years[years.length - 1]}`);
+
+  const c1Left = panel1X + 22;
+  const c1Top = panel1Y + 16;
+  const c1W = panel1W - 32;
+  const c1H = panel1H - 32;
+
   const scopeData = years.map(yr => ({
     year: yr,
     s1: getScopeTotal(sources, 1, yr),
@@ -540,203 +571,243 @@ export function exportInventoryPdf(data: ExportData) {
     s3: getScopeTotal(sources, 3, yr),
   }));
   const maxTotal = Math.max(...scopeData.map(d => d.s1 + d.s2 + d.s3), 1);
-  const barWidth = Math.min(20, (chartW - 20) / years.length - 4);
+  const niceMax = Math.ceil(maxTotal / 100) * 100 || maxTotal;
 
-  // Y-axis
-  doc.setDrawColor(180, 180, 180);
-  doc.setLineWidth(0.3);
-  doc.line(chartX, chartY, chartX, chartY + chartH);
-  doc.line(chartX, chartY + chartH, chartX + chartW, chartY + chartH);
-
-  // Y-axis labels
-  doc.setFontSize(6);
-  doc.setTextColor(...GRAY);
+  // Gridlines + Y labels
   doc.setFont("times", "normal");
   for (let i = 0; i <= 4; i++) {
-    const val = (maxTotal / 4) * (4 - i);
-    const tickY = chartY + (chartH / 4) * i;
-    doc.text(fmt(Math.round(val)), chartX - 2, tickY + 1, { align: "right" });
-    doc.setDrawColor(230, 230, 230);
-    doc.line(chartX, tickY, chartX + chartW, tickY);
+    const tickY = c1Top + (c1H / 4) * i;
+    const val = (niceMax / 4) * (4 - i);
+    doc.setDrawColor(230, 230, 226);
+    doc.setLineWidth(0.15);
+    doc.line(c1Left, tickY, c1Left + c1W, tickY);
+    doc.setFontSize(6.5);
+    doc.setTextColor(...GRAY);
+    doc.text(fmt(Math.round(val)), c1Left - 2, tickY + 1.5, { align: "right" });
   }
+  // X axis baseline
+  doc.setDrawColor(160, 160, 160);
+  doc.setLineWidth(0.3);
+  doc.line(c1Left, c1Top + c1H, c1Left + c1W, c1Top + c1H);
 
   // Bars
-  const barSpacing = (chartW - 10) / years.length;
+  const slot = c1W / years.length;
+  const barW = Math.min(18, slot * 0.55);
   scopeData.forEach((d, i) => {
-    const bx = chartX + 8 + i * barSpacing;
+    const cx = c1Left + slot * (i + 0.5);
+    const bx = cx - barW / 2;
     const total = d.s1 + d.s2 + d.s3;
-    const h1 = (d.s1 / maxTotal) * chartH;
-    const h2 = (d.s2 / maxTotal) * chartH;
-    const h3 = (d.s3 / maxTotal) * chartH;
+    const h1 = (d.s1 / niceMax) * c1H;
+    const h2 = (d.s2 / niceMax) * c1H;
+    const h3 = (d.s3 / niceMax) * c1H;
 
-    // Scope 3 (bottom of stack)
-    doc.setFillColor(...SCOPE_COLORS[3]);
-    doc.rect(bx, chartY + chartH - h3 - h2 - h1, barWidth, h3, "F");
+    // Stack: S1 base (bottom), S2 mid, S3 top
+    let baseY = c1Top + c1H;
+    [
+      { v: d.s1, h: h1, color: SCOPE_COLORS[1] },
+      { v: d.s2, h: h2, color: SCOPE_COLORS[2] },
+      { v: d.s3, h: h3, color: SCOPE_COLORS[3] },
+    ].forEach(seg => {
+      if (seg.h <= 0) return;
+      // Two-tone gradient effect: base color + lighter top half
+      doc.setFillColor(...seg.color);
+      doc.rect(bx, baseY - seg.h, barW, seg.h, "F");
+      doc.setFillColor(...lighten(seg.color, 0.35));
+      doc.rect(bx, baseY - seg.h, barW, seg.h * 0.45, "F");
+      baseY -= seg.h;
+    });
 
-    // Scope 2 (middle)
-    doc.setFillColor(...SCOPE_COLORS[2]);
-    doc.rect(bx, chartY + chartH - h2 - h1, barWidth, h2, "F");
-
-    // Scope 1 (top portion, drawn at bottom of stack visually)
-    doc.setFillColor(...SCOPE_COLORS[1]);
-    doc.rect(bx, chartY + chartH - h1, barWidth, h1, "F");
+    // Total label on top in subtle pill
+    const topY = c1Top + c1H - h1 - h2 - h3;
+    const labelText = fmt(Math.round(total));
+    doc.setFontSize(6.5);
+    doc.setFont("times", "bold");
+    const tw = doc.getTextWidth(labelText) + 2.5;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(210, 210, 205);
+    doc.setLineWidth(0.15);
+    doc.roundedRect(cx - tw / 2, topY - 5.6, tw, 4.2, 1, 1, "FD");
+    doc.setTextColor(...DARK);
+    doc.text(labelText, cx, topY - 2.6, { align: "center" });
 
     // Year label
-    doc.setFontSize(7);
+    doc.setFontSize(7.5);
+    doc.setFont("times", "bold");
     doc.setTextColor(...DARK);
-    doc.text(String(d.year), bx + barWidth / 2, chartY + chartH + 5, { align: "center" });
-
-    // Value on top
-    doc.setFontSize(5.5);
-    doc.setTextColor(...GRAY);
-    doc.text(fmt(Math.round(total)), bx + barWidth / 2, chartY + chartH - h1 - h2 - h3 - 1.5, { align: "center" });
+    doc.text(String(d.year), cx, c1Top + c1H + 5, { align: "center" });
   });
 
-  // Chart title
-  doc.setFontSize(9);
-  doc.setTextColor(...DARK);
-  doc.setFont("times", "bold");
-  doc.text("Emissoes por Ano (tCO2e)", chartX + chartW / 2, chartY - 3, { align: "center" });
+  // Legend below chart 1
+  const legendY1 = panel1Y + panel1H - 6;
+  const legendItems1 = [
+    { label: "Escopo 1 - Diretas", color: SCOPE_COLORS[1] },
+    { label: "Escopo 2 - Eletricidade", color: SCOPE_COLORS[2] },
+    { label: "Escopo 3 - Indiretas", color: SCOPE_COLORS[3] },
+  ];
+  let lx = panel1X + 6;
+  legendItems1.forEach(item => {
+    doc.setFillColor(...item.color);
+    doc.roundedRect(lx, legendY1 - 2.5, 4, 3, 0.6, 0.6, "F");
+    doc.setFontSize(7);
+    doc.setFont("times", "normal");
+    doc.setTextColor(...DARK);
+    doc.text(item.label, lx + 5.5, legendY1);
+    lx += doc.getTextWidth(item.label) + 14;
+  });
 
-  // --- Pie Chart (right side) ---
-  const pieX = 155;
-  const pieY = chartY + chartH / 2;
-  const pieR = 28;
+  y = panel1Y + panel1H + 5;
+
+  // ---------- Chart 2 (left): Donut for latest year ----------
+  const panel2X = 14, panel2Y = y, panel2W = 88, panel2H = 78;
+  drawPanel(panel2X, panel2Y, panel2W, panel2H, `Distribuicao ${latestYear}`, "Participacao por escopo");
+
+  const pieCx = panel2X + panel2W / 2;
+  const pieCy = panel2Y + panel2H / 2 + 4;
+  const pieR = 22;
+  const innerR = 12;
+
   const latestData = [
     { label: "Escopo 1", value: getScopeTotal(sources, 1, latestYear), color: SCOPE_COLORS[1] },
     { label: "Escopo 2", value: getScopeTotal(sources, 2, latestYear), color: SCOPE_COLORS[2] },
     { label: "Escopo 3", value: getScopeTotal(sources, 3, latestYear), color: SCOPE_COLORS[3] },
   ].filter(d => d.value > 0);
-  const pieTotal = latestData.reduce((s, d) => s + d.value, 0);
+  const pieTotal = latestData.reduce((s, d) => s + d.value, 0) || 1;
 
   let startAngle = -Math.PI / 2;
   latestData.forEach(d => {
     const sliceAngle = (d.value / pieTotal) * 2 * Math.PI;
-    const endAngle = startAngle + sliceAngle;
-
-    // Draw filled arc using small line segments
+    const steps = Math.max(24, Math.ceil(sliceAngle * 36));
     doc.setFillColor(...d.color);
-    const points: [number, number][] = [[pieX, pieY]];
-    const steps = Math.max(20, Math.ceil(sliceAngle * 30));
-    for (let s = 0; s <= steps; s++) {
-      const a = startAngle + (sliceAngle * s) / steps;
-      points.push([pieX + Math.cos(a) * pieR, pieY + Math.sin(a) * pieR]);
-    }
-
-    // Draw as filled polygon
     doc.setDrawColor(...d.color);
-    doc.setLineWidth(0.1);
-    // Use triangle fan approach
-    for (let s = 1; s < points.length - 1; s++) {
-      const triangle = [points[0], points[s], points[s + 1]];
-      // Fill triangle manually using lines approach
+    doc.setLineWidth(0.05);
+    for (let s = 0; s < steps; s++) {
+      const a1 = startAngle + (sliceAngle * s) / steps;
+      const a2 = startAngle + (sliceAngle * (s + 1)) / steps;
       doc.triangle(
-        triangle[0][0], triangle[0][1],
-        triangle[1][0], triangle[1][1],
-        triangle[2][0], triangle[2][1],
+        pieCx, pieCy,
+        pieCx + Math.cos(a1) * pieR, pieCy + Math.sin(a1) * pieR,
+        pieCx + Math.cos(a2) * pieR, pieCy + Math.sin(a2) * pieR,
         "F"
       );
     }
-
-    // Label
+    // Slice label outside
     const midAngle = startAngle + sliceAngle / 2;
-    const labelR = pieR + 8;
-    const lx = pieX + Math.cos(midAngle) * labelR;
-    const ly = pieY + Math.sin(midAngle) * labelR;
-    doc.setFontSize(6);
-    doc.setTextColor(...d.color);
-    doc.setFont("times", "bold");
-    const pct = ((d.value / pieTotal) * 100).toFixed(0);
-    doc.text(`${d.label}: ${pct}%`, lx, ly, { align: "center" });
-
-    startAngle = endAngle;
-  });
-
-  // Pie title
-  doc.setFontSize(9);
-  doc.setTextColor(...DARK);
-  doc.setFont("times", "bold");
-  doc.text(`Distribuicao (${latestYear})`, pieX, chartY - 3, { align: "center" });
-
-  // Legend
-  const legendY = chartY + chartH + 12;
-  const legendItems = [
-    { label: "Escopo 1 - Emissoes Diretas", color: SCOPE_COLORS[1] },
-    { label: "Escopo 2 - Energia Eletrica", color: SCOPE_COLORS[2] },
-    { label: "Escopo 3 - Outras Indiretas", color: SCOPE_COLORS[3] },
-  ];
-  legendItems.forEach((item, i) => {
-    const lx = 20 + i * 62;
-    doc.setFillColor(...item.color);
-    doc.rect(lx, legendY - 2.5, 4, 3, "F");
+    const lxp = pieCx + Math.cos(midAngle) * (pieR + 6);
+    const lyp = pieCy + Math.sin(midAngle) * (pieR + 6);
     doc.setFontSize(6.5);
-    doc.setTextColor(...DARK);
-    doc.setFont("times", "normal");
-    doc.text(item.label, lx + 6, legendY);
+    doc.setFont("times", "bold");
+    doc.setTextColor(...d.color);
+    doc.text(`${((d.value / pieTotal) * 100).toFixed(0)}%`, lxp, lyp, { align: "center" });
+    startAngle += sliceAngle;
   });
 
-  // --- Line chart: Trend per scope ---
-  const lineChartY = legendY + 15;
-  const lineChartH = 60;
-  const lineChartW = chartW;
-  const lineChartX = chartX;
+  // Donut hole
+  doc.setFillColor(250, 250, 248);
+  doc.circle(pieCx, pieCy, innerR, "F");
 
-  y = addHeader(doc, "Tendencia de Emissoes por Escopo", lineChartY - 5);
+  // Center total
+  doc.setFontSize(6.5);
+  doc.setFont("times", "italic");
+  doc.setTextColor(...GRAY);
+  doc.text("Total", pieCx, pieCy - 2, { align: "center" });
+  doc.setFontSize(8.5);
+  doc.setFont("times", "bold");
+  doc.setTextColor(...DARK);
+  doc.text(fmt(Math.round(pieTotal)), pieCx, pieCy + 2.2, { align: "center" });
+  doc.setFontSize(5.5);
+  doc.setFont("times", "normal");
+  doc.setTextColor(...GRAY);
+  doc.text("tCO2e", pieCx, pieCy + 5.5, { align: "center" });
 
-  // Axes
+  // ---------- Chart 3 (right): Line chart trend ----------
+  const panel3X = 108, panel3Y = y, panel3W = 88, panel3H = 78;
+  drawPanel(panel3X, panel3Y, panel3W, panel3H, "Tendencia por Escopo", "Evolucao anual (tCO2e)");
+
+  const c3Left = panel3X + 14;
+  const c3Top = panel3Y + 16;
+  const c3W = panel3W - 20;
+  const c3H = panel3H - 30;
+
   const maxScope = Math.max(
     ...years.flatMap(yr => [1, 2, 3].map(s => getScopeTotal(sources, s as 1 | 2 | 3, yr))),
     1
   );
+  const niceMaxLine = Math.ceil(maxScope / 100) * 100 || maxScope;
 
-  doc.setDrawColor(180, 180, 180);
-  doc.setLineWidth(0.3);
-  doc.line(lineChartX, lineChartY, lineChartX, lineChartY + lineChartH);
-  doc.line(lineChartX, lineChartY + lineChartH, lineChartX + lineChartW, lineChartY + lineChartH);
-
-  // Y labels
+  // Grid + Y labels
   for (let i = 0; i <= 4; i++) {
-    const val = (maxScope / 4) * (4 - i);
-    const tickY = lineChartY + (lineChartH / 4) * i;
-    doc.setFontSize(6);
+    const tickY = c3Top + (c3H / 4) * i;
+    const val = (niceMaxLine / 4) * (4 - i);
+    doc.setDrawColor(232, 232, 228);
+    doc.setLineWidth(0.15);
+    doc.line(c3Left, tickY, c3Left + c3W, tickY);
+    doc.setFontSize(5.5);
     doc.setTextColor(...GRAY);
-    doc.text(fmt(Math.round(val)), lineChartX - 2, tickY + 1, { align: "right" });
-    doc.setDrawColor(235, 235, 235);
-    doc.line(lineChartX, tickY, lineChartX + lineChartW, tickY);
+    doc.text(fmt(Math.round(val)), c3Left - 1.5, tickY + 1.2, { align: "right" });
   }
+  doc.setDrawColor(160, 160, 160);
+  doc.setLineWidth(0.3);
+  doc.line(c3Left, c3Top + c3H, c3Left + c3W, c3Top + c3H);
 
-  // Draw lines for each scope
+  // Lines per scope
   for (const scope of [1, 2, 3] as const) {
     doc.setDrawColor(...SCOPE_COLORS[scope]);
-    doc.setLineWidth(0.8);
+    doc.setLineWidth(0.9);
     const pts = years.map((yr, i) => {
       const v = getScopeTotal(sources, scope, yr);
-      const px = lineChartX + 8 + i * ((lineChartW - 16) / (years.length - 1 || 1));
-      const py = lineChartY + lineChartH - (v / maxScope) * lineChartH;
-      return { x: px, y: py, v };
+      const px = c3Left + (i * (c3W)) / Math.max(years.length - 1, 1);
+      const py = c3Top + c3H - (v / niceMaxLine) * c3H;
+      return { x: px, y: py };
     });
-
     for (let i = 1; i < pts.length; i++) {
       doc.line(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
     }
-
-    // Data points
-    doc.setFillColor(...SCOPE_COLORS[scope]);
+    // White-ringed dots
     pts.forEach(p => {
-      doc.circle(p.x, p.y, 1.2, "F");
-      doc.setFontSize(5.5);
-      doc.setTextColor(...SCOPE_COLORS[scope]);
-      doc.text(fmt(Math.round(p.v)), p.x, p.y - 3, { align: "center" });
+      doc.setFillColor(255, 255, 255);
+      doc.circle(p.x, p.y, 1.6, "F");
+      doc.setFillColor(...SCOPE_COLORS[scope]);
+      doc.circle(p.x, p.y, 1.1, "F");
     });
   }
 
   // X labels
   years.forEach((yr, i) => {
-    const px = lineChartX + 8 + i * ((lineChartW - 16) / (years.length - 1 || 1));
-    doc.setFontSize(7);
+    const px = c3Left + (i * c3W) / Math.max(years.length - 1, 1);
+    doc.setFontSize(6.5);
+    doc.setFont("times", "bold");
     doc.setTextColor(...DARK);
-    doc.text(String(yr), px, lineChartY + lineChartH + 5, { align: "center" });
+    doc.text(String(yr), px, c3Top + c3H + 4.5, { align: "center" });
   });
+
+  // Mini legend inside chart 3 (top-right of panel)
+  const miniLegendY = panel3Y + panel3H - 5;
+  let mlx = panel3X + 4;
+  ["1", "2", "3"].forEach(s => {
+    const col = SCOPE_COLORS[Number(s) as 1 | 2 | 3];
+    doc.setDrawColor(...col);
+    doc.setLineWidth(0.8);
+    doc.line(mlx, miniLegendY - 1, mlx + 5, miniLegendY - 1);
+    doc.setFillColor(...col);
+    doc.circle(mlx + 2.5, miniLegendY - 1, 0.9, "F");
+    doc.setFontSize(6.5);
+    doc.setFont("times", "normal");
+    doc.setTextColor(...DARK);
+    doc.text(`E${s}`, mlx + 7, miniLegendY);
+    mlx += 18;
+  });
+
+  y = panel3Y + panel3H + 4;
+
+  // Caption note
+  doc.setFontSize(7);
+  doc.setFont("times", "italic");
+  doc.setTextColor(...GRAY);
+  doc.text(
+    "Graficos elaborados a partir dos dados consolidados do inventario. CO2 biogenico reportado separadamente.",
+    14,
+    y + 3
+  );
 
   // ===== INTENSITY ANALYSIS PAGE =====
 
@@ -1172,28 +1243,48 @@ export function exportInventoryPdf(data: ExportData) {
   // ===== FOOTER on all pages (legal report style) =====
   const totalPages = doc.getNumberOfPages();
   const issuedDate = new Date().toLocaleDateString("pt-BR");
+  const orgName = companyInfo.name || "Organizacao";
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
-    // Skip footer rule on cover (i === 1) to preserve cover layout
-    if (i > 1) {
-      doc.setDrawColor(...GRAY);
-      doc.setLineWidth(0.2);
-      doc.line(14, 285, 196, 285);
-    }
-    doc.setFontSize(8);
-    doc.setTextColor(...GRAY);
-    doc.setFont("times", "italic");
-    if (i > 1) {
-      doc.text(`${companyInfo.name || "Organizacao"} - Inventario Corporativo de GEE`, 14, 290);
-      doc.setFont("times", "normal");
-      doc.text(`GHG Protocol / PBGHGP-FGV`, pageWidth / 2, 290, { align: "center" });
-      doc.setFont("times", "bold");
-      doc.text(`Pagina ${i} de ${totalPages}`, 196, 290, { align: "right" });
-    } else {
-      // On cover, show only discreet emission line at very bottom
+    if (i === 1) {
+      doc.setFontSize(8);
       doc.setFont("times", "italic");
-      doc.text(`Documento emitido em ${issuedDate}`, pageWidth / 2, 280, { align: "center" });
+      doc.setTextColor(...GRAY);
+      doc.text(`Documento emitido em ${issuedDate}`, pageWidth / 2, 278, { align: "center" });
+      continue;
     }
+
+    // Two-line footer to avoid overlap and truncation
+    doc.setDrawColor(...GRAY);
+    doc.setLineWidth(0.2);
+    doc.line(14, 282, pageWidth - 14, 282);
+
+    // Line 1: organization (left, truncated if needed) + page number (right)
+    doc.setFontSize(7.5);
+    doc.setTextColor(...DARK);
+    doc.setFont("times", "bold");
+    let leftLabel = orgName;
+    const maxLeftWidth = 110;
+    while (doc.getTextWidth(leftLabel) > maxLeftWidth && leftLabel.length > 4) {
+      leftLabel = leftLabel.slice(0, -2);
+    }
+    if (leftLabel !== orgName) leftLabel = leftLabel.trimEnd() + "…";
+    doc.text(leftLabel, 14, 287);
+
+    doc.setFont("times", "normal");
+    doc.setTextColor(...GRAY);
+    doc.text(`Pagina ${i} / ${totalPages}`, pageWidth - 14, 287, { align: "right" });
+
+    // Line 2: standard reference (centered)
+    doc.setFontSize(7);
+    doc.setFont("times", "italic");
+    doc.setTextColor(...GRAY);
+    doc.text(
+      `Inventario Corporativo de GEE  ·  GHG Protocol Corporate Standard  ·  PBGHGP / FGV  ·  Emitido em ${issuedDate}`,
+      pageWidth / 2,
+      292,
+      { align: "center" }
+    );
   }
 
   // Save
