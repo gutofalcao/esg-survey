@@ -143,11 +143,15 @@ function drawBullet(doc: jsPDF, text: string, y: number, opts: { secondary?: str
   return y + 1.5;
 }
 
-export function exportInventoryPdf(data: ExportData, options: { mode?: "save" | "blob" } = {}) {
+export async function exportInventoryPdf(data: ExportData, options: { mode?: "save" | "blob" } = {}) {
   const { sources, actions, targets, companyInfo, production = [], certificates = [] } = data;
   const { mode = "save" } = options;
   const doc = new jsPDF("p", "mm", "a4");
   const pageWidth = 210;
+
+  // Preload organization logo (if any)
+  const logoSrc = getOrgLogo(companyInfo);
+  const logoDataUrl = logoSrc ? await loadImageAsDataUrl(logoSrc) : null;
 
   // ===== COVER PAGE (Legal Report Style) =====
   // Outer formal border
