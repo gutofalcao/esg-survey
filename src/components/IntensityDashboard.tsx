@@ -1,5 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmissionSource, getScopeTotal, getTotalEmissions, YEARS, getVariation } from "@/data/ghgData";
+import { EmissionSource, getScopeTotal, getTotalEmissions, YEARS as DEFAULT_YEARS, getVariation } from "@/data/ghgData";
 import { ProductionRecord } from "@/hooks/useProductionData";
 import { TrendingDown, TrendingUp, Minus, Activity, BarChart3 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from "recharts";
