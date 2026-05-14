@@ -50,6 +50,13 @@ const Index = () => {
     ? [...companyInfo.inventoryYears].sort((a, b) => a - b)
     : undefined;
 
+  const [overviewYear, setOverviewYear] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (orgYears && orgYears.length > 0 && (overviewYear === undefined || !orgYears.includes(overviewYear))) {
+      setOverviewYear(orgYears[orgYears.length - 1]);
+    }
+  }, [orgYears, overviewYear]);
+
   const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource, years: orgYears };
 
   const { currentOrgId } = useOrganization();
