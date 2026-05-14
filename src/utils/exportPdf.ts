@@ -331,59 +331,72 @@ export function exportInventoryPdf(data: ExportData) {
   y = 20;
   y = addHeader(doc, "Declaracao de Conformidade EcoVadis", y);
 
-  // EcoVadis logo/subtitle area
-  doc.setFontSize(11);
-  doc.setTextColor(...GREEN);
-  doc.setFont("times", "bold");
-  doc.text("Evidencia de Sustentabilidade para Avaliacao EcoVadis", 14, y);
-  y += 8;
-
-  doc.setFontSize(9);
-  doc.setTextColor(...DARK);
-  doc.setFont("times", "normal");
-
-  const ecoVadisStatement = [
+  // Lead paragraph
+  y = drawParagraph(
+    doc,
+    "Evidencia de Sustentabilidade para Avaliacao EcoVadis",
+    y,
+    { fontSize: 11, font: "bold", color: GREEN, lineHeight: 5.2 }
+  );
+  y += 1;
+  y = drawParagraph(
+    doc,
     "Este documento apresenta o inventario de emissoes de Gases de Efeito Estufa (GEE) da organizacao, elaborado conforme as exigencias da avaliacao de sustentabilidade EcoVadis, especificamente para os criterios ambientais relacionados ao carbono e clima.",
-    "",
-    "METODOLOGIA E PADRONIZACAO",
-    "",
-    "✓ Protocolo: GHG Protocol Corporate Standard (WRI/WBCSD)",
-    "✓ Programa Nacional: Programa Brasileiro GHG Protocol (PBGHGP) - FGV",
-    "✓ GWP Utilizado: AR5 (IPCC Fifth Assessment Report, 2014)",
-    "✓ Gases Incluidos: CO2, CH4, N2O, HFCs, PFCs, SF6, NF3 (Protocolo de Quioto)",
-    "✓ Abordagem de Consolidacao: " + CONSOLIDATION_LABELS[companyInfo.consolidationApproach],
-    "",
-    "COBERTURA COMPLETA DOS ESCOPOS",
-    "",
-    "✓ Escopo 1 - Emissoes Diretas: " + fmt(getScopeTotal(sources, 1, latestYear)) + " tCO2e",
-    "  (Combustao estacionaria, movel, emissoes fugitivas, processos industriais)",
-    "",
-    "✓ Escopo 2 - Energia Eletrica (Indiretas): " + fmt(getScopeTotal(sources, 2, latestYear)) + " tCO2e",
-    "  (Abordagem location-based e market-based, quando aplicavel)",
-    "",
-    "✓ Escopo 3 - Outras Indiretas: " + fmt(getScopeTotal(sources, 3, latestYear)) + " tCO2e",
-    "  (Cadeia de valor, logistica, viagens a servico, resíduos, etc.)",
-    "",
-    "EMISSOES TOTAIS REPORTADAS: " + fmt(getTotalEmissions(sources, latestYear)) + " tCO2e (" + latestYear + ")",
-    "",
-    "INDICADORES DE INTENSIDADE (DESEMPENHO REAL)",
-    "",
-  ];
+    y
+  );
+  y += 3;
 
-  ecoVadisStatement.forEach(line => {
-    y = checkPage(doc, y, 8);
-    const lines = doc.splitTextToSize(line, 178);
-    // Bold for headers
-    if (line.startsWith("METODOLOGIA") || line.startsWith("COBERTURA") || line.startsWith("INDICADORES") || line.startsWith("EMISSOES TOTAIS")) {
-      doc.setFont("times", "bold");
-    } else {
-      doc.setFont("times", "normal");
-    }
-    doc.text(lines, 14, y);
-    y += lines.length * 4.5 + 1;
-  });
+  // Methodology block
+  y = drawSubheader(doc, "Metodologia e Padronizacao", y);
+  y = drawBullet(doc, "Protocolo: GHG Protocol Corporate Standard (WRI/WBCSD)", y);
+  y = drawBullet(doc, "Programa Nacional: Programa Brasileiro GHG Protocol (PBGHGP) - FGV", y);
+  y = drawBullet(doc, "GWP Utilizado: AR5 (IPCC Fifth Assessment Report, 2014)", y);
+  y = drawBullet(doc, "Gases Incluidos: CO2, CH4, N2O, HFCs, PFCs, SF6, NF3 (Protocolo de Quioto)", y);
+  y = drawBullet(doc, `Abordagem de Consolidacao: ${CONSOLIDATION_LABELS[companyInfo.consolidationApproach]}`, y);
+  y += 3;
 
-  // Intensity summary if available
+  // Scope coverage block
+  y = drawSubheader(doc, "Cobertura Completa dos Escopos", y);
+  y = drawBullet(
+    doc,
+    `Escopo 1 - Emissoes Diretas: ${fmt(getScopeTotal(sources, 1, latestYear))} tCO2e`,
+    y,
+    { secondary: "Combustao estacionaria, movel, emissoes fugitivas, processos industriais." }
+  );
+  y = drawBullet(
+    doc,
+    `Escopo 2 - Energia Eletrica (Indiretas): ${fmt(getScopeTotal(sources, 2, latestYear))} tCO2e`,
+    y,
+    { secondary: "Abordagem location-based e market-based, quando aplicavel." }
+  );
+  y = drawBullet(
+    doc,
+    `Escopo 3 - Outras Indiretas: ${fmt(getScopeTotal(sources, 3, latestYear))} tCO2e`,
+    y,
+    { secondary: "Cadeia de valor, logistica, viagens a servico, residuos, etc." }
+  );
+  y += 2;
+
+  // Highlight box: total reported
+  y = checkPage(doc, y, 14);
+  doc.setFillColor(240, 248, 240);
+  doc.setDrawColor(...GREEN);
+  doc.setLineWidth(0.3);
+  doc.rect(14, y - 4, 182, 10, "FD");
+  doc.setFontSize(10);
+  doc.setFont("times", "bold");
+  doc.setTextColor(...GREEN);
+  doc.text(
+    `EMISSOES TOTAIS REPORTADAS: ${fmt(getTotalEmissions(sources, latestYear))} tCO2e (${latestYear})`,
+    105,
+    y + 2,
+    { align: "center" }
+  );
+  y += 12;
+
+  // Intensity indicators
+  y = drawSubheader(doc, "Indicadores de Intensidade (Desempenho Real)", y);
+
   if (hasProduction) {
     const vol = productionByYear[latestYear] || 0;
     if (vol > 0) {
@@ -392,73 +405,61 @@ export function exportInventoryPdf(data: ExportData) {
       const s2Int = getScopeTotal(sources, 2, latestYear) / vol;
       const s3Int = getScopeTotal(sources, 3, latestYear) / vol;
 
-      const intSummary = [
-        `✓ Producao ${latestYear}: ${fmt(vol)} t`,
-        `✓ Intensidade Total: ${totalInt.toFixed(4)} tCO2e/t produzida`,
-        `  - Escopo 1: ${s1Int.toFixed(4)} tCO2e/t`,
-        `  - Escopo 2: ${s2Int.toFixed(4)} tCO2e/t`,
-        `  - Escopo 3: ${s3Int.toFixed(4)} tCO2e/t`,
-        "",
-        "NOTA: Indicadores de intensidade desacoplam desempenho ambiental de flutuacoes de demanda,",
-        "demonstrando melhoria real na eficiencia mesmo em cenarios de variacao de producao.",
-      ];
-
-      intSummary.forEach(line => {
-        y = checkPage(doc, y, 8);
-        const lines = doc.splitTextToSize(line, 178);
-        doc.setFont("times", "normal");
-        doc.text(lines, 14, y);
-        y += lines.length * 4.5 + 1;
-      });
+      y = drawBullet(doc, `Producao ${latestYear}: ${fmt(vol)} t`, y);
+      y = drawBullet(
+        doc,
+        `Intensidade Total: ${totalInt.toFixed(4)} tCO2e/t produzida`,
+        y,
+        {
+          secondary:
+            `Escopo 1: ${s1Int.toFixed(4)}  ·  Escopo 2: ${s2Int.toFixed(4)}  ·  Escopo 3: ${s3Int.toFixed(4)}  (tCO2e/t)`,
+        }
+      );
+      y += 1;
+      y = drawParagraph(
+        doc,
+        "Indicadores de intensidade desacoplam desempenho ambiental de flutuacoes de demanda, demonstrando melhoria real na eficiencia mesmo em cenarios de variacao de producao.",
+        y,
+        { font: "italic", color: GRAY, fontSize: 8 }
+      );
     }
   } else {
-    doc.setFontSize(9);
-    doc.setTextColor(...GRAY);
-    doc.setFont("times", "italic");
-    const note = "NOTA: Cadastre dados de producao na aba 'Desempenho' para gerar indicadores de intensidade (tCO2e/t) que enriquecem a submissao EcoVadis.";
-    const noteLines = doc.splitTextToSize(note, 178);
-    doc.text(noteLines, 14, y);
-    y += noteLines.length * 4.5 + 5;
+    y = drawParagraph(
+      doc,
+      "NOTA: Cadastre dados de producao na aba 'Desempenho' para gerar indicadores de intensidade (tCO2e/t) que enriquecem a submissao EcoVadis.",
+      y,
+      { font: "italic", color: GRAY, fontSize: 8 }
+    );
   }
-
-  y += 5;
+  y += 4;
 
   // Document validity section
-  doc.setFontSize(10);
-  doc.setTextColor(...GREEN);
-  doc.setFont("times", "bold");
-  doc.text("VALIDADE DO DOCUMENTO PARA ECOVADIS", 14, y);
-  y += 8;
+  y = drawSubheader(doc, "Validade do Documento para EcoVadis", y);
+  y = drawBullet(doc, "Tipo de Documento Aceito: Inventario de GEE com metodologia transparente", y);
+  y = drawBullet(doc, "Validade: 12 meses a partir da data de emissao (recomendado: inventario anual)", y);
+  y = drawBullet(doc, "Formato: PDF auditavel com todos os calculos e dados de atividade detalhados", y);
+  y = drawBullet(doc, "Submissao: Anexar este PDF na secao 'Meio Ambiente' do questionario EcoVadis", y);
+  y += 3;
 
-  doc.setFontSize(9);
-  doc.setTextColor(...DARK);
-  doc.setFont("times", "normal");
+  y = drawSubheader(doc, "Documentos Suportados Incluidos", y);
+  [
+    "Resumo executivo com emissoes totais por escopo e ano",
+    "Evolucao grafica das emissoes (tendencias historicas)",
+    "Analise de intensidade (desempenho real desacoplado de demanda)",
+    "Inventario detalhado por fonte, categoria e gas",
+    "Dados de atividade com rastreabilidade completa",
+    "Metas de reducao e plano de acoes (se cadastrados)",
+    "Notas metodologicas e declaracao de conformidade",
+    "Certificados de verificacao externa (se disponiveis)",
+  ].forEach(item => { y = drawBullet(doc, item, y); });
+  y += 3;
 
-  const validity = [
-    "✓ Tipo de Documento Aceito: Inventario de GEE com metodologia transparente",
-    "✓ Validade: 12 meses a partir da data de emissao (recomendado: inventario anual)",
-    "✓ Formato: PDF auditavel com todos os calculos e dados de atividade detalhados",
-    "✓ Submissao: Anexar este PDF na secao 'Meio Ambiente' do questionario EcoVadis",
-    "",
-    "DOCUMENTOS SUPORTADOS INCLUIDOS:",
-    "  - Resumo Executivo com emissoes totais por escopo e ano",
-    "  - Evolucao grafica das emissoes (tendencias historicas)",
-    "  - Analise de intensidade (desempenho real desacoplado de demanda)",
-    "  - Inventario detalhado por fonte, categoria e gas",
-    "  - Dados de atividade com rastreabilidade completa",
-    "  - Metas de reducao e plano de acoes (se cadastrados)",
-    "  - Notas metodologicas e declaracao de conformidade",
-    "  - Certificados de verificacao externa (se disponiveis)",
-    "",
+  y = drawParagraph(
+    doc,
     `Contato do Responsavel pelo Inventario: ${companyInfo.responsibleEmail || "(nao informado)"}`,
-  ];
-
-  validity.forEach(line => {
-    y = checkPage(doc, y, 8);
-    const lines = doc.splitTextToSize(line, 178);
-    doc.text(lines, 14, y);
-    y += lines.length * 4.5 + 1;
-  });
+    y,
+    { font: "italic", color: GRAY, fontSize: 9 }
+  );
 
   // ===== CERTIFICATES EVIDENCE SECTION =====
   if (certificates.length > 0) {
