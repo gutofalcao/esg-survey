@@ -487,6 +487,171 @@ export type Database = {
           },
         ]
       }
+      ref_emission_factors: {
+        Row: {
+          category: string
+          ch4_ef: number
+          co2_biogenic: number | null
+          co2_ef: number
+          created_at: string
+          density: number | null
+          id: string
+          is_active: boolean
+          key: string
+          n2o_ef: number
+          name: string
+          notes: string
+          source: string
+          unit: string
+          updated_at: string
+          valid_from: string | null
+          version: string
+        }
+        Insert: {
+          category?: string
+          ch4_ef?: number
+          co2_biogenic?: number | null
+          co2_ef?: number
+          created_at?: string
+          density?: number | null
+          id?: string
+          is_active?: boolean
+          key: string
+          n2o_ef?: number
+          name: string
+          notes?: string
+          source?: string
+          unit: string
+          updated_at?: string
+          valid_from?: string | null
+          version?: string
+        }
+        Update: {
+          category?: string
+          ch4_ef?: number
+          co2_biogenic?: number | null
+          co2_ef?: number
+          created_at?: string
+          density?: number | null
+          id?: string
+          is_active?: boolean
+          key?: string
+          n2o_ef?: number
+          name?: string
+          notes?: string
+          source?: string
+          unit?: string
+          updated_at?: string
+          valid_from?: string | null
+          version?: string
+        }
+        Relationships: []
+      }
+      ref_grid_factors: {
+        Row: {
+          created_at: string
+          factor_tco2_mwh: number
+          id: string
+          is_active: boolean
+          notes: string
+          source: string
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          created_at?: string
+          factor_tco2_mwh: number
+          id?: string
+          is_active?: boolean
+          notes?: string
+          source?: string
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          created_at?: string
+          factor_tco2_mwh?: number
+          id?: string
+          is_active?: boolean
+          notes?: string
+          source?: string
+          updated_at?: string
+          year?: number
+        }
+        Relationships: []
+      }
+      ref_gwp_values: {
+        Row: {
+          created_at: string
+          gas: string
+          gwp: number
+          id: string
+          is_active: boolean
+          notes: string
+          reference_set: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          gas: string
+          gwp: number
+          id?: string
+          is_active?: boolean
+          notes?: string
+          reference_set?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          gas?: string
+          gwp?: number
+          id?: string
+          is_active?: boolean
+          notes?: string
+          reference_set?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      ref_methodology_sources: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          notes: string
+          published_at: string | null
+          publisher: string
+          updated_at: string
+          url: string
+          version: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          notes?: string
+          published_at?: string | null
+          publisher?: string
+          updated_at?: string
+          url?: string
+          version?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          notes?: string
+          published_at?: string | null
+          publisher?: string
+          updated_at?: string
+          url?: string
+          version?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string

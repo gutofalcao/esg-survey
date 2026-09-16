@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { ArrowLeft, Crown, Trash2, ArrowRight, ShieldPlus, ShieldOff, Building2, Database, Cloud, Activity, History } from "lucide-react";
+import ReferenceDataManager from "@/components/admin/ReferenceDataManager";
 
 interface AuditRow {
   id: string;
@@ -30,6 +31,9 @@ const ACTION_LABELS: Record<string, { label: string; variant: "default" | "secon
   add_member: { label: "Adição de membro", variant: "default" },
   change_member_role: { label: "Mudança de papel", variant: "secondary" },
   remove_member: { label: "Remoção de membro", variant: "destructive" },
+  create_reference: { label: "Base de cálculo criada", variant: "default" },
+  update_reference: { label: "Base de cálculo atualizada", variant: "secondary" },
+  delete_reference: { label: "Base de cálculo removida", variant: "destructive" },
 };
 
 interface OrgRow {
@@ -348,6 +352,8 @@ export default function SuperAdmin() {
             )}
           </CardContent>
         </Card>
+
+        <ReferenceDataManager />
 
         <Card>
           <CardHeader>

@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Trash2, Plus, Zap, Info } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { SIN_EMISSION_FACTORS } from "@/data/fuelDatabase";
+import { useReferenceData } from "@/hooks/useReferenceData";
 import { EmissionSource, YEARS } from "@/data/ghgData";
 import { useToast } from "@/hooks/use-toast";
 
@@ -23,6 +23,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
   const latestYear = formYears[formYears.length - 1];
 
   const { toast } = useToast();
+  const { sinFactors } = useReferenceData();
   const [open, setOpen] = useState(false);
   const [approach, setApproach] = useState<"grid" | "mercado_livre">("grid");
   const [facilityName, setFacilityName] = useState("");
@@ -33,7 +34,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
   const getEF = (year: number) => {
     if (approach === "mercado_livre" && customEF) return parseFloat(customEF);
     if (customEF) return parseFloat(customEF);
-    return SIN_EMISSION_FACTORS[year] || 0.0700;
+    return sinFactors[year] || 0.0700;
   };
 
   const resetForm = () => {
@@ -109,7 +110,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
                   <p><strong>Fatores SIN (MCTI):</strong></p>
                   <div className="flex gap-3 mt-1 flex-wrap">
                     {formYears.map(y => (
-                      <span key={y}>{y}: <strong>{SIN_EMISSION_FACTORS[y] || "N/D"}</strong> tCO₂/MWh</span>
+                      <span key={y}>{y}: <strong>{sinFactors[y] || "N/D"}</strong> tCO₂/MWh</span>
                     ))}
                   </div>
                   {approach === "mercado_livre" && (

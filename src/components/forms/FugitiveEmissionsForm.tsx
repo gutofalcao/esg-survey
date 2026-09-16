@@ -7,7 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Trash2, Plus, Wind } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { REFRIGERANTS, type Refrigerant } from "@/data/fuelDatabase";
+import { type Refrigerant } from "@/data/fuelDatabase";
+import { useReferenceData } from "@/hooks/useReferenceData";
 import { EmissionSource, YEARS } from "@/data/ghgData";
 import { useToast } from "@/hooks/use-toast";
 
@@ -19,6 +20,7 @@ interface Props {
 
 export default function FugitiveEmissionsForm({ sources, onAddSource, onRemoveSource }: Props) {
   const { toast } = useToast();
+  const { refrigerants: REFRIGERANTS } = useReferenceData();
   const [open, setOpen] = useState(false);
   const [refrigerantId, setRefrigerantId] = useState("");
   const [equipmentName, setEquipmentName] = useState("");
