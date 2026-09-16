@@ -8,7 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Trash2, Plus, Flame, Calculator } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ALL_FUELS, type Fuel } from "@/data/fuelDatabase";
+import { type Fuel } from "@/data/fuelDatabase";
+import { useReferenceData } from "@/hooks/useReferenceData";
 import { EmissionSource, YEARS, DEFAULT_GWP } from "@/data/ghgData";
 import { useToast } from "@/hooks/use-toast";
 
@@ -20,6 +21,7 @@ interface Props {
 
 export default function StationaryCombustionForm({ sources, onAddSource, onRemoveSource }: Props) {
   const { toast } = useToast();
+  const { fuels: ALL_FUELS } = useReferenceData();
   const [open, setOpen] = useState(false);
   const [fuelId, setFuelId] = useState("");
   const [equipmentName, setEquipmentName] = useState("");
