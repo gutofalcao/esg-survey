@@ -350,6 +350,8 @@ export default function SuperAdmin() {
           </CardContent>
         </Card>
 
+        <ReferenceDataManager />
+
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
