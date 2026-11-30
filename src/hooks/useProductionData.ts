@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { ACTIVE_STAMP, cancelStamp } from "@/lib/softDelete";
 
 export interface ProductionRecord {
   id: string;
@@ -29,6 +30,7 @@ export function useProductionData() {
         .from("production_data")
         .select("*")
         .eq("organization_id", currentOrgId)
+        .is("deleted_at", null)
         .order("year", { ascending: true });
       if (cancelled) return;
       if (error) {
@@ -53,6 +55,7 @@ export function useProductionData() {
           volume: record.volume,
           unit: record.unit,
           description: record.description,
+          ...ACTIVE_STAMP,
         },
         { onConflict: "organization_id,year" }
       )
@@ -77,9 +80,9 @@ export function useProductionData() {
   }, [currentOrgId]);
 
   const removeProduction = useCallback(async (id: string) => {
-    const { error } = await supabase.from("production_data").delete().eq("id", id);
+    const { error } = await supabase.from("production_data").update(await cancelStamp()).eq("id", id);
     if (error) {
-      toast({ title: "Erro ao remover dados de produção", variant: "destructive" });
+      toast({ title: "Erro ao cancelar dados de produção", variant: "destructive" });
       return;
     }
     setProduction(prev => prev.filter(p => p.id !== id));

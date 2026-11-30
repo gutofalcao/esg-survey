@@ -4,6 +4,7 @@ import { EmissionSource, ReductionAction, ReductionTarget, CompanyInfo } from "@
 import { toast } from "@/hooks/use-toast";
 import type { Json } from "@/integrations/supabase/types";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { cancelStamp } from "@/lib/softDelete";
 
 // ---- Converters ----
 
@@ -122,6 +123,7 @@ export function useInventoryData() {
         inventoryYears: currentOrg.inventory_years,
         responsiblePerson: currentOrg.responsible_person,
         responsibleEmail: currentOrg.responsible_email,
+        logoPath: currentOrg.logo_path ?? null,
       }
     : {
         name: "",
@@ -147,9 +149,9 @@ export function useInventoryData() {
       setLoading(true);
       try {
         const [{ data: srcRows }, { data: actRows }, { data: tgtRows }] = await Promise.all([
-          supabase.from("emission_sources").select("*").eq("organization_id", currentOrgId),
-          supabase.from("reduction_actions").select("*").eq("organization_id", currentOrgId),
-          supabase.from("reduction_targets").select("*").eq("organization_id", currentOrgId),
+          supabase.from("emission_sources").select("*").eq("organization_id", currentOrgId).is("deleted_at", null),
+          supabase.from("reduction_actions").select("*").eq("organization_id", currentOrgId).is("deleted_at", null),
+          supabase.from("reduction_targets").select("*").eq("organization_id", currentOrgId).is("deleted_at", null),
         ]);
         if (cancelled) return;
         setSources((srcRows || []).map(dbToSource));
@@ -182,8 +184,8 @@ export function useInventoryData() {
   }, [currentOrgId]);
 
   const removeSource = useCallback(async (id: string) => {
-    const { error } = await supabase.from("emission_sources").delete().eq("id", id);
-    if (error) { toast({ title: "Erro ao remover fonte", variant: "destructive" }); return; }
+    const { error } = await supabase.from("emission_sources").update(await cancelStamp()).eq("id", id);
+    if (error) { toast({ title: "Erro ao cancelar fonte", variant: "destructive" }); return; }
     setSources(prev => prev.filter(s => s.id !== id));
   }, []);
 
@@ -203,8 +205,8 @@ export function useInventoryData() {
   }, [currentOrgId]);
 
   const removeAction = useCallback(async (id: string) => {
-    const { error } = await supabase.from("reduction_actions").delete().eq("id", id);
-    if (error) { toast({ title: "Erro ao remover ação", variant: "destructive" }); return; }
+    const { error } = await supabase.from("reduction_actions").update(await cancelStamp()).eq("id", id);
+    if (error) { toast({ title: "Erro ao cancelar ação", variant: "destructive" }); return; }
     setActions(prev => prev.filter(a => a.id !== id));
   }, []);
 
@@ -224,8 +226,8 @@ export function useInventoryData() {
   }, [currentOrgId]);
 
   const removeTarget = useCallback(async (id: string) => {
-    const { error } = await supabase.from("reduction_targets").delete().eq("id", id);
-    if (error) { toast({ title: "Erro ao remover meta", variant: "destructive" }); return; }
+    const { error } = await supabase.from("reduction_targets").update(await cancelStamp()).eq("id", id);
+    if (error) { toast({ title: "Erro ao cancelar meta", variant: "destructive" }); return; }
     setTargets(prev => prev.filter(t => t.id !== id));
   }, []);
 

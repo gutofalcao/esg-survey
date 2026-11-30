@@ -6,33 +6,7 @@ import {
   getCategoryLabel, SCOPE1_CATEGORIES, SCOPE2_CATEGORIES, SCOPE3_CATEGORIES,
   CONSOLIDATION_LABELS, YEARS, SCOPE_LABELS,
 } from "@/data/ghgData";
-import tuzziLogoUrl from "@/assets/tuzzi-logo.jpg";
-
-// Cache logo as data URL so jsPDF.addImage works synchronously after preload
-const LOGO_CACHE: Record<string, string> = {};
-async function loadImageAsDataUrl(url: string): Promise<string | null> {
-  if (LOGO_CACHE[url]) return LOGO_CACHE[url];
-  try {
-    const res = await fetch(url);
-    const blob = await res.blob();
-    const dataUrl: string = await new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result as string);
-      r.onerror = reject;
-      r.readAsDataURL(blob);
-    });
-    LOGO_CACHE[url] = dataUrl;
-    return dataUrl;
-  } catch {
-    return null;
-  }
-}
-
-function getOrgLogo(companyInfo: CompanyInfo): string | null {
-  const name = (companyInfo.name || "").toLowerCase();
-  if (name.includes("tuzzi")) return tuzziLogoUrl;
-  return null;
-}
+import { fitInBox, loadOrgLogo } from "@/lib/orgLogo";
 
 interface ProductionRecord {
   year: number;
@@ -150,8 +124,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   const pageWidth = 210;
 
   // Preload organization logo (if any)
-  const logoSrc = getOrgLogo(companyInfo);
-  const logoDataUrl = logoSrc ? await loadImageAsDataUrl(logoSrc) : null;
+  const logo = await loadOrgLogo(companyInfo.logoPath);
 
   // ===== COVER PAGE (Legal Report Style) =====
   // Outer formal border
@@ -171,10 +144,9 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.line(40, 33, pageWidth - 40, 33);
 
   // Organization logo on cover (if available)
-  if (logoDataUrl) {
-    const lw = 38;
-    const lh = 32;
-    doc.addImage(logoDataUrl, "JPEG", (pageWidth - lw) / 2, 40, lw, lh, undefined, "FAST");
+  if (logo) {
+    const { w: lw, h: lh } = fitInBox(logo.width, logo.height, 50, 32);
+    doc.addImage(logo.dataUrl, "PNG", (pageWidth - lw) / 2, 40 + (32 - lh) / 2, lw, lh, undefined, "FAST");
   }
 
   // Main title
@@ -1294,10 +1266,9 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     }
 
     // Discreet logo on top-left of every internal page
-    if (logoDataUrl) {
-      const lw = 13;
-      const lh = 10.6;
-      doc.addImage(logoDataUrl, "JPEG", 12, 4, lw, lh, undefined, "FAST");
+    if (logo) {
+      const { w: lw, h: lh } = fitInBox(logo.width, logo.height, 18, 10.6);
+      doc.addImage(logo.dataUrl, "PNG", 12, 4 + (10.6 - lh) / 2, lw, lh, undefined, "FAST");
     }
 
     // Two-line footer to avoid overlap and truncation

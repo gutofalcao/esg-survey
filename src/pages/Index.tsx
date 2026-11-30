@@ -25,11 +25,12 @@ import { useInventoryData } from "@/hooks/useInventoryData";
 import { useProductionData } from "@/hooks/useProductionData";
 import { usePeriodMonitoring } from "@/hooks/usePeriodMonitoring";
 import { supabase } from "@/integrations/supabase/client";
-import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award, CalendarClock } from "lucide-react";
+import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award, CalendarClock, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportInventoryPdf } from "@/utils/exportPdf";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import OrgSwitcher from "@/components/OrgSwitcher";
+import ImportSpreadsheetDialog from "@/components/ImportSpreadsheetDialog";
 import { useOrganization } from "@/contexts/OrganizationContext";
 
 const Index = () => {
@@ -46,6 +47,8 @@ const Index = () => {
   const currentYear = new Date().getFullYear();
   const [monitoringYear, setMonitoringYear] = useState<number>(currentYear);
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const { canWrite } = useOrganization();
   const monitoring = usePeriodMonitoring(monitoringYear);
 
   const orgYears = companyInfo.inventoryYears && companyInfo.inventoryYears.length > 0
@@ -113,6 +116,12 @@ const Index = () => {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {canWrite && (
+                <Button variant="outline" size="sm" className="gap-2" onClick={() => setImportOpen(true)}>
+                  <FileSpreadsheet className="h-4 w-4" />
+                  <span className="hidden sm:inline">Importar Excel</span>
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -281,6 +290,14 @@ const Index = () => {
           </TabsContent>
         </main>
       </Tabs>
+      <ImportSpreadsheetDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        sources={sources}
+        years={orgYears ?? []}
+        onAddSource={addSource}
+        onUpdateSource={updateSource}
+      />
       <PdfPreviewDialog
         open={pdfPreviewOpen}
         onOpenChange={setPdfPreviewOpen}

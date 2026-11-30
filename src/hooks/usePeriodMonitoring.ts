@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { toast } from "@/hooks/use-toast";
+import { ACTIVE_STAMP, cancelStamp } from "@/lib/softDelete";
 
 export type PeriodType = "monthly" | "quarterly" | "annual";
 export type PeriodStatus = "draft" | "review" | "closed";
@@ -66,6 +67,7 @@ export function usePeriodMonitoring(year: number) {
       (supabase as any).from("period_entries")
         .select("*")
         .eq("organization_id", currentOrgId)
+        .is("deleted_at", null)
         .eq("year", year)
         .order("period_index", { ascending: true }),
       (supabase as any).from("monthly_targets")
@@ -91,6 +93,7 @@ export function usePeriodMonitoring(year: number) {
   }) => {
     if (!currentOrgId) return;
     const payload = {
+      ...ACTIVE_STAMP,
       organization_id: currentOrgId,
       source_id: input.source_id,
       year,
@@ -121,8 +124,8 @@ export function usePeriodMonitoring(year: number) {
   }, [reload]);
 
   const deleteEntry = useCallback(async (id: string) => {
-    const { error } = await (supabase as any).from("period_entries").delete().eq("id", id);
-    if (error) { toast({ title: "Erro ao remover", description: error.message, variant: "destructive" }); return; }
+    const { error } = await (supabase as any).from("period_entries").update(await cancelStamp()).eq("id", id);
+    if (error) { toast({ title: "Erro ao cancelar", description: error.message, variant: "destructive" }); return; }
     await reload();
   }, [reload]);
 

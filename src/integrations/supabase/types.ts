@@ -22,6 +22,7 @@ export type Database = {
           created_at: string
           details: Json
           id: string
+          organization_id: string | null
           target_id: string | null
           target_label: string | null
           target_type: string
@@ -33,6 +34,7 @@ export type Database = {
           created_at?: string
           details?: Json
           id?: string
+          organization_id?: string | null
           target_id?: string | null
           target_label?: string | null
           target_type: string
@@ -44,6 +46,7 @@ export type Database = {
           created_at?: string
           details?: Json
           id?: string
+          organization_id?: string | null
           target_id?: string | null
           target_label?: string | null
           target_type?: string
@@ -54,6 +57,8 @@ export type Database = {
         Row: {
           category_id: string
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
           description: string
           emission_factor: number
           emission_factor_unit: string
@@ -73,6 +78,8 @@ export type Database = {
         Insert: {
           category_id: string
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           description?: string
           emission_factor?: number
           emission_factor_unit?: string
@@ -92,6 +99,8 @@ export type Database = {
         Update: {
           category_id?: string
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           description?: string
           emission_factor?: number
           emission_factor_unit?: string
@@ -160,6 +169,7 @@ export type Database = {
           id: string
           invited_by: string | null
           organization_id: string
+          revoked_at: string | null
           role: Database["public"]["Enums"]["org_role"]
           token: string
         }
@@ -171,6 +181,7 @@ export type Database = {
           id?: string
           invited_by?: string | null
           organization_id: string
+          revoked_at?: string | null
           role?: Database["public"]["Enums"]["org_role"]
           token?: string
         }
@@ -182,6 +193,7 @@ export type Database = {
           id?: string
           invited_by?: string | null
           organization_id?: string
+          revoked_at?: string | null
           role?: Database["public"]["Enums"]["org_role"]
           token?: string
         }
@@ -236,6 +248,7 @@ export type Database = {
           created_by: string | null
           id: string
           inventory_years: Json
+          logo_path: string | null
           name: string
           responsible_email: string
           responsible_person: string
@@ -250,6 +263,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           inventory_years?: Json
+          logo_path?: string | null
           name?: string
           responsible_email?: string
           responsible_person?: string
@@ -264,6 +278,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           inventory_years?: Json
+          logo_path?: string | null
           name?: string
           responsible_email?: string
           responsible_person?: string
@@ -278,6 +293,8 @@ export type Database = {
           closed_at: string | null
           closed_by: string | null
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
           emission_kgco2e: number
           id: string
           notes: string
@@ -298,6 +315,8 @@ export type Database = {
           closed_at?: string | null
           closed_by?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           emission_kgco2e?: number
           id?: string
           notes?: string
@@ -318,6 +337,8 @@ export type Database = {
           closed_at?: string | null
           closed_by?: string | null
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           emission_kgco2e?: number
           id?: string
           notes?: string
@@ -346,6 +367,8 @@ export type Database = {
       production_data: {
         Row: {
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
           description: string
           id: string
           organization_id: string
@@ -356,6 +379,8 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           description?: string
           id?: string
           organization_id: string
@@ -366,6 +391,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           description?: string
           id?: string
           organization_id?: string
@@ -389,6 +416,8 @@ export type Database = {
           category_id: string
           created_at: string
           deadline: string
+          deleted_at: string | null
+          deleted_by: string | null
           description: string
           estimated_reduction: number
           id: string
@@ -404,6 +433,8 @@ export type Database = {
           category_id: string
           created_at?: string
           deadline?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           description?: string
           estimated_reduction?: number
           id?: string
@@ -419,6 +450,8 @@ export type Database = {
           category_id?: string
           created_at?: string
           deadline?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           description?: string
           estimated_reduction?: number
           id?: string
@@ -444,6 +477,8 @@ export type Database = {
         Row: {
           base_year: number
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
           id: string
           intensity_metric: string | null
           organization_id: string
@@ -456,6 +491,8 @@ export type Database = {
         Insert: {
           base_year: number
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           id?: string
           intensity_metric?: string | null
           organization_id: string
@@ -468,6 +505,8 @@ export type Database = {
         Update: {
           base_year?: number
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           id?: string
           intensity_metric?: string | null
           organization_id?: string
@@ -677,6 +716,8 @@ export type Database = {
         Row: {
           certificate_type: string
           created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
           expiry_date: string | null
           file_name: string
           file_path: string
@@ -690,6 +731,8 @@ export type Database = {
         Insert: {
           certificate_type?: string
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           expiry_date?: string | null
           file_name: string
           file_path: string
@@ -703,6 +746,8 @@ export type Database = {
         Update: {
           certificate_type?: string
           created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
           expiry_date?: string | null
           file_name?: string
           file_path?: string

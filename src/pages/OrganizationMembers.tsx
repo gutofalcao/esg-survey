@@ -10,7 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, UserPlus, Trash2, Copy, Check } from "lucide-react";
+import { ArrowLeft, UserPlus, Trash2, Copy, Check, RefreshCw, Ban } from "lucide-react";
+import { daysUntilExpiry, inviteStatus, newExpiryDate, normalizeEmail, validateInvite } from "@/lib/invitations";
+import OrgAuditTrail from "@/components/OrgAuditTrail";
 
 interface Member {
   id: string;
@@ -27,6 +29,7 @@ interface Invitation {
   token: string;
   expires_at: string;
   accepted_at: string | null;
+  revoked_at: string | null;
   created_at: string;
 }
 
@@ -62,11 +65,13 @@ export default function OrganizationMembers() {
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentOrgId || !inviteEmail.trim()) return;
+    const problem = validateInvite(inviteEmail, invitations);
+    if (problem) { toast({ title: "Convite não criado", description: problem, variant: "destructive" }); return; }
     setInviting(true);
     const { data: { user } } = await supabase.auth.getUser();
     const { error } = await supabase.from("organization_invitations").insert({
       organization_id: currentOrgId,
-      email: inviteEmail.trim().toLowerCase(),
+      email: normalizeEmail(inviteEmail),
       role: inviteRole,
       invited_by: user?.id,
     });
@@ -101,8 +106,16 @@ export default function OrganizationMembers() {
   };
 
   const handleRevokeInvitation = async (id: string) => {
-    await supabase.from("organization_invitations").delete().eq("id", id);
-    toast({ title: "Convite revogado" });
+    const { error } = await supabase.from("organization_invitations").update({ revoked_at: new Date().toISOString() }).eq("id", id);
+    if (error) { toast({ title: "Erro ao revogar convite", variant: "destructive" }); return; }
+    toast({ title: "Convite revogado", description: "O link deixa de funcionar imediatamente." });
+    load();
+  };
+
+  const handleRenewInvitation = async (id: string) => {
+    const { error } = await supabase.from("organization_invitations").update({ expires_at: newExpiryDate() }).eq("id", id);
+    if (error) { toast({ title: "Erro ao renovar convite", variant: "destructive" }); return; }
+    toast({ title: "Convite renovado", description: "Válido por mais 14 dias." });
     load();
   };
 
@@ -223,7 +236,7 @@ export default function OrganizationMembers() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="text-base">Convites pendentes ({invitations.filter(i => !i.accepted_at).length})</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">Convites ({invitations.filter(i => inviteStatus(i) === "pendente").length} pendentes)</CardTitle></CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
@@ -237,30 +250,40 @@ export default function OrganizationMembers() {
               </TableHeader>
               <TableBody>
                 {invitations.map(inv => {
-                  const expired = new Date(inv.expires_at) < new Date();
-                  const accepted = !!inv.accepted_at;
+                  const status = inviteStatus(inv);
+                  const pending = status === "pendente";
+                  const days = daysUntilExpiry(inv.expires_at);
                   return (
                     <TableRow key={inv.id}>
                       <TableCell className="text-sm">{inv.email}</TableCell>
                       <TableCell><Badge variant="outline">{ROLE_LABELS[inv.role]}</Badge></TableCell>
                       <TableCell>
-                        {accepted ? <Badge variant="secondary">Aceito</Badge> :
-                         expired ? <Badge variant="destructive">Expirado</Badge> :
+                        {status === "aceito" ? <Badge variant="secondary">Aceito</Badge> :
+                         status === "revogado" ? <Badge variant="outline">Revogado</Badge> :
+                         status === "expirado" ? <Badge variant="destructive">Expirado</Badge> :
                          <Badge>Pendente</Badge>}
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {new Date(inv.expires_at).toLocaleDateString("pt-BR")}
+                        {pending && <span className="block">{days === 1 ? "expira em 1 dia" : `expira em ${days} dias`}</span>}
                       </TableCell>
                       <TableCell>
                         <div className="flex gap-1">
-                          {!accepted && !expired && (
+                          {pending && (
                             <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => copyInviteLink(inv.token)} title="Copiar link">
                               {copiedToken === inv.token ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
                             </Button>
                           )}
-                          <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => handleRevokeInvitation(inv.id)}>
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                          {(status === "pendente" || status === "expirado") && (
+                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleRenewInvitation(inv.id)} title="Renovar por 14 dias" aria-label="Renovar convite">
+                              <RefreshCw className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                          {(status === "pendente" || status === "expirado") && (
+                            <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => handleRevokeInvitation(inv.id)} title="Revogar convite" aria-label="Revogar convite">
+                              <Ban className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -273,6 +296,8 @@ export default function OrganizationMembers() {
             </Table>
           </CardContent>
         </Card>
+
+        {currentOrgId && <OrgAuditTrail organizationId={currentOrgId} />}
       </main>
     </div>
   );

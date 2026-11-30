@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { CompanyInfo, CONSOLIDATION_LABELS, ALL_YEARS, YEARS, type ConsolidationApproach } from "@/data/ghgData";
 import { Building2, Save, Plus, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import OrgLogoUpload from "@/components/OrgLogoUpload";
 
 interface Props {
   companyInfo: CompanyInfo;
@@ -59,6 +60,7 @@ export default function CompanyInfoForm({ companyInfo, onSave }: Props) {
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
+        <OrgLogoUpload />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label>Nome da Organização</Label>

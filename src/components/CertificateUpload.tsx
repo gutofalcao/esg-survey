@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { Shield, Upload, Trash2, FileText, ExternalLink, Plus } from "lucide-react";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { cancelStamp } from "@/lib/softDelete";
 
 interface Certificate {
   id: string;
@@ -50,6 +51,7 @@ export default function CertificateUpload() {
       .from("verification_certificates")
       .select("*")
       .eq("organization_id", currentOrgId)
+      .is("deleted_at", null)
       .order("created_at", { ascending: false });
     if (data) setCertificates(data as Certificate[]);
   }, [currentOrgId]);
@@ -92,9 +94,10 @@ export default function CertificateUpload() {
   };
 
   const handleDelete = async (cert: Certificate) => {
-    await supabase.storage.from("certificates").remove([cert.file_path]);
-    await supabase.from("verification_certificates").delete().eq("id", cert.id);
-    toast({ title: "Certificado removido" });
+    // Cancelamento lógico: o arquivo e o registro são preservados para auditoria.
+    const { error } = await supabase.from("verification_certificates").update(await cancelStamp()).eq("id", cert.id);
+    if (error) { toast({ title: "Erro ao cancelar certificado", variant: "destructive" }); return; }
+    toast({ title: "Certificado cancelado", description: "O registro permanece no histórico de auditoria." });
     load();
   };
 

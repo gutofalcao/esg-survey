@@ -34,6 +34,12 @@ const ACTION_LABELS: Record<string, { label: string; variant: "default" | "secon
   create_reference: { label: "Base de cálculo criada", variant: "default" },
   update_reference: { label: "Base de cálculo atualizada", variant: "secondary" },
   delete_reference: { label: "Base de cálculo removida", variant: "destructive" },
+  create: { label: "Criação", variant: "default" },
+  update: { label: "Alteração", variant: "secondary" },
+  cancel: { label: "Cancelamento", variant: "destructive" },
+  restore: { label: "Reativação", variant: "secondary" },
+  revoke: { label: "Revogação de convite", variant: "destructive" },
+  delete: { label: "Exclusão", variant: "destructive" },
 };
 
 interface OrgRow {

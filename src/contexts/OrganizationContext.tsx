@@ -15,6 +15,7 @@ export interface Organization {
   inventory_years: number[];
   responsible_person: string;
   responsible_email: string;
+  logo_path?: string | null;
   created_by: string | null;
   role?: OrgRole; // user's role in this org (computed)
 }

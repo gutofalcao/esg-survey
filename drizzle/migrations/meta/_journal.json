@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796002673630,
+      "tag": "0000_soft_delete_audit_trail_org_logo",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796002690516,
+      "tag": "0001_org_logos_storage_policies",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796002739278,
+      "tag": "0002_invitations_revoke_and_accept_rules",
+      "breakpoints": true
+    }
+  ]
+}

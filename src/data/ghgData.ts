@@ -72,6 +72,7 @@ export interface CompanyInfo {
   inventoryYears: number[];
   responsiblePerson: string;
   responsibleEmail: string;
+  logoPath?: string | null;
 }
 
 // --- Fonte de emissão ---
