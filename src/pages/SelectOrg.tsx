@@ -110,6 +110,7 @@ export default function SelectOrg() {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <Button variant="outline" onClick={() => navigate("/clientes")}><Building2 className="mr-2 h-4 w-4" />Clientes</Button>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button className="gap-2"><Plus className="h-4 w-4" />Nova Empresa</Button>

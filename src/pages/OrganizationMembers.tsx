@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization, OrgRole } from "@/contexts/OrganizationContext";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,8 @@ const ROLE_LABELS: Record<OrgRole, string> = {
 
 export default function OrganizationMembers() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const returnPath = searchParams.get("from") === "clients" ? "/clientes" : "/";
   const { currentOrg, currentOrgId, canManage, role } = useOrganization();
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -131,7 +133,7 @@ export default function OrganizationMembers() {
     return (
       <div className="container py-8">
         <p className="text-muted-foreground">Você não tem permissão para gerenciar membros desta empresa.</p>
-        <Button variant="ghost" className="mt-4 gap-2" onClick={() => navigate("/")}>
+        <Button variant="ghost" className="mt-4 gap-2" onClick={() => navigate(returnPath)}>
           <ArrowLeft className="h-4 w-4" />Voltar
         </Button>
       </div>
@@ -140,9 +142,9 @@ export default function OrganizationMembers() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b bg-card/80 sticky top-0 z-10">
+      <header className="border-b bg-card sticky top-0 z-10">
         <div className="container py-4 flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/")}>
+          <Button variant="ghost" size="icon" aria-label={returnPath === "/clientes" ? "Voltar aos clientes" : "Voltar ao inventário"} onClick={() => navigate(returnPath)}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div>
@@ -161,8 +163,8 @@ export default function OrganizationMembers() {
           <CardContent>
             <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-3">
               <div className="flex-1 space-y-1.5">
-                <Label className="text-xs">E-mail</Label>
-                <Input type="email" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} placeholder="pessoa@empresa.com" required />
+                <Label className="text-xs" htmlFor="invite-email">E-mail</Label>
+                <Input id="invite-email" type="email" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} placeholder="pessoa@empresa.com" required />
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Papel</Label>

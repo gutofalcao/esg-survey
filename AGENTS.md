@@ -17,3 +17,6 @@
 
 ## Public inventory demonstrations
 - Keep public aggregate inventories and hypothetical projections in the isolated authenticated demonstration route, with in-memory adjustments and no business writes or AI calls; reuse the shared scenario engine and emissions charts only for display. Why: demonstrate numerical behavior without seeding fictional production records or claiming category/gas detail, verified projections or invented production denominators.
+
+## Client management
+- Client profiles reuse organizations, existing membership RLS, creator ownership triggers and the existing invitation screen; keep the authenticated clients route independent of super-admin access and never create duplicate client or inventory records. Why: support day-to-day client onboarding without elevating privileges or splitting the source of truth.

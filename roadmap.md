@@ -12,3 +12,8 @@
 - [x] Disponibilizar Suzano, Vale e Movida em área isolada dos registros oficiais, com fontes e limites.
 - [x] Reutilizar gráficos e cálculos do aplicativo para cenários 2027–2029 e intensidade operacional publicada.
 - [x] Testar valores e verificar seleção das empresas e cenários com conta conectada, inclusive no celular.
+
+# Tela de clientes
+- [x] Criar lista de clientes com busca, cadastro e edição de perfis e anos de inventário.
+- [x] Abrir inventário e convites de cada cliente preservando as permissões existentes.
+- [x] Conferir telas e regras com a Tuzzi existente, sem duplicar o cadastro nem enviar convites de teste.

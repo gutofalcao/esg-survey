@@ -40,6 +40,9 @@ export default function OrgSwitcher() {
             {role && <div className="text-[10px] text-muted-foreground capitalize">{role}</div>}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => navigate("/clientes")}>
+            <Building2 className="h-4 w-4 mr-2" />Clientes
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => navigate("/select-org")}>
             <Building2 className="h-4 w-4 mr-2" />Trocar empresa
           </DropdownMenuItem>

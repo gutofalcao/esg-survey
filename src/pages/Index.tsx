@@ -119,6 +119,9 @@ const Index = () => {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              <Button variant="outline" size="sm" title="Clientes" aria-label="Clientes" onClick={() => navigate("/clientes")}>
+                <Building className="h-4 w-4" /><span className="hidden sm:inline sm:ml-2">Clientes</span>
+              </Button>
               <Button variant="outline" size="sm" title="Inventários de demonstração" aria-label="Inventários de demonstração" onClick={() => navigate("/simulacoes")}>
                 <FlaskConical className="h-4 w-4" />
                 <span className="hidden sm:inline sm:ml-2">Demonstração</span>
