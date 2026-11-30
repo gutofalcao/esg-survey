@@ -6,6 +6,7 @@ import InventoryTable from "@/components/InventoryTable";
 import TargetForm from "@/components/TargetForm";
 import ActionForm from "@/components/ActionForm";
 import ReductionTargets from "@/components/ReductionTargets";
+import ReductionAdvisor from "@/components/ReductionAdvisor";
 import CompanyInfoForm from "@/components/CompanyInfoForm";
 import IntensityDashboard from "@/components/IntensityDashboard";
 import ProductionDataForm from "@/components/ProductionDataForm";
@@ -266,6 +267,7 @@ const Index = () => {
           </TabsContent>
 
           <TabsContent value="targets" className="space-y-6">
+            {canWrite && currentOrgId && <ReductionAdvisor key={currentOrgId} organizationId={currentOrgId} years={orgYears ?? []} />}
             <ReductionTargets targets={targets} sources={sources} />
             <TargetForm
               targets={targets}

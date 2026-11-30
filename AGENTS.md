@@ -8,3 +8,8 @@
 ## Branding & import
 - Org logo lives in private bucket `org-logos` at `<orgId>/logo-<ts>.<ext>`, path in organizations.logo_path; PDF loads it via src/lib/orgLogo.ts. Never hardcode a customer's logo.
 - Spreadsheet import uses the standardized "Importacao" sheet parsed by src/lib/importSources.ts (pure, tested); xlsx is dynamically imported to keep it out of the main bundle.
+
+## AI reduction advice
+- Run Gateway inference only in `recommend-reductions`, reading active inventory rows with the caller's JWT and server-validated organization write access; never accept client inventory totals. Why: organization isolation and trustworthy recommendations.
+- Keep the advice contract and baseline aggregation in the function's pure `contracts.ts`, shared with frontend validation and tests; recommendations remain advisory and do not mutate inventory records. Why: consistent validation without automatic business changes.
+- Generate Gateway model declarations for both the app and the function; use the function's Deno import map for the pinned server SDK. Why: model-specific types and deployable imports.
