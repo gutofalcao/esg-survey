@@ -8,12 +8,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { getCategoryLabel } from "@/data/ghgData";
-import { adviceSchema } from "../../supabase/functions/recommend-reductions/contracts";
+import { adviceSchema, scenarioBaselineSchema } from "../../supabase/functions/recommend-reductions/contracts";
+import ReductionScenarios from "@/components/ReductionScenarios";
 
 const resultSchema = z.object({
   advice: adviceSchema,
   challenge: z.string(),
   generatedAt: z.string(),
+  scenario: scenarioBaselineSchema,
   baseline: z.object({
     year: z.number(), total: z.number(), biogenic: z.number(),
     reportedSources: z.number(), missingSources: z.number(),
@@ -132,6 +134,7 @@ export default function ReductionAdvisor({ organizationId, years }: { organizati
               </article>
             ))}
           </div>
+          <ReductionScenarios key={result.generatedAt} year={result.baseline.year} total={result.baseline.total} baseline={result.scenario} advice={result.advice} />
           <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
             <div><h3 className="mb-2 text-sm font-semibold">Premissas</h3><ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{result.advice.assumptions.map((item, i) => <li className="break-words" key={i}>{item}</li>)}</ul></div>
             <div><h3 className="mb-2 text-sm font-semibold">Limitações e dados necessários</h3><ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{result.baseline.missingSources > 0 && <li>{result.baseline.missingSources} fonte(s) sem lançamento no ano escolhido.</li>}{result.advice.limitations.map((item, i) => <li className="break-words" key={i}>{item}</li>)}</ul></div>
