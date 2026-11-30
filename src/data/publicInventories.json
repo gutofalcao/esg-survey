@@ -1,0 +1,71 @@
+[
+  {
+    "id": "suzano",
+    "name": "Suzano",
+    "year": 2024,
+    "scopes": [
+      2533617,
+      323491,
+      19470500
+    ],
+    "scope2Method": "Mercado",
+    "intensity": 0.2046,
+    "intensityUnit": "tCO2e/t de celulose e papel",
+    "url": "https://stszprdscentind.blob.core.windows.net/site/documents/Sustainability-Report-Suzano-2024.pdf",
+    "pages": "96–97; asseguração 150–152",
+    "assurance": "Relatório 2024 com asseguração limitada da PwC (ISAE 3000), conforme base de preparação. O relatório informa verificação independente do inventário. Não confundir com a declaração BV de 2023/24: ela cobre 2023, com valores e perímetro anteriores à reapresentação.",
+    "limits": "Intensidade publicada: escopos 1 e 2 por produção de celulose e papel. O denominador bruto não foi transcrito; a intensidade simulada escala o indicador publicado, sem inventar volume. CO2 biogênico: 22.482.537 t reportadas separadamente em 2024.",
+    "candidates": [
+      "Prioridade 1: medir consumo específico de combustíveis em caldeiras, fornos de cal e outras fontes fósseis; avaliar recuperação de calor e eficiência térmica.",
+      "Prioridade 2: otimizar operações florestais e logística própria com litros, distâncias e cargas por operação.",
+      "Prioridade 3: mapear fornecedores e processamento/fim de vida dos produtos. Escopo 3 representa a maior parcela; ações operacionais não resolvem toda a cadeia."
+    ],
+    "biogenic": 22482537
+  },
+  {
+    "id": "vale",
+    "name": "Vale",
+    "year": 2025,
+    "scopes": [
+      7500000,
+      300000,
+      487100000
+    ],
+    "scope2Method": "Mercado",
+    "intensity": 0.0184,
+    "intensityUnit": "tCO2e/t de minério de ferro equivalente",
+    "url": "https://vale.com/documents/d/guest/2025-ghg-emissions-report_20052026",
+    "pages": "4; 13–14; asseguração 33–38",
+    "assurance": "PwC, asseguração limitada específica do capítulo Inventário de emissões de GEE de 2025, NBC TO 3000/3410 (ISAE 3000/3410), conclusão de 20/05/2026. Não cobre projeções nem períodos anteriores.",
+    "limits": "Valores absolutos publicados em milhões de toneladas com uma casa decimal: convertidos para tCO2e, sem precisão adicional real. Intensidade publicada de 18,4 kgCO2e/t de minério de ferro equivalente convertida para 0,0184 tCO2e/t. Não usar toneladas físicas de minério como denominador equivalente.",
+    "candidates": [
+      "Prioridade 1: desenvolver projetos com clientes siderúrgicos para processamento de produtos vendidos; categoria 10 = 438,9 MtCO2e, aproximadamente 88,7% do total. Sem redução quantitativa atribuída neste exercício.",
+      "Prioridade 2: avaliar consumo de diesel, eficiência de equipamentos e eletrificação com balanço entre escopos; combustão móvel responde por 43,8% do escopo 1.",
+      "Prioridade 3: eficiência de processos e combustão estacionária; representam 26,1% e 24,0% do escopo 1. Certificados elétricos não zeram emissões por localização."
+    ],
+    "biogenic": null
+  },
+  {
+    "id": "movida",
+    "name": "Movida",
+    "year": 2024,
+    "scopes": [
+      1631.812,
+      921.682,
+      2002918.519
+    ],
+    "scope2Method": "Localização",
+    "intensity": null,
+    "intensityUnit": "Não disponível na declaração",
+    "url": "https://api.mziq.com/mzfilemanager/v2/d/437bf607-6e35-4ac9-973f-608b2497e42d/942bf711-1803-82e1-a915-c56a48fc17ff?origin=1",
+    "pages": "1–2; conclusão 4",
+    "assurance": "Fundação Carlos Alberto Vanzolini, verificação com confiança limitada, escopos 1, 2 por localização e 3, controle operacional, declaração assinada em 19/05/2025. Conferidos visualmente os campos marcados.",
+    "limits": "A declaração não fornece volume de atividade ou intensidade: não calculável. Um indicador útil para locação pode ser kgCO2e/km ou por diária, exigindo denominador compatível. Escopo 2 por mercado não está informado, não é zero. Biogênico: 3.281,812 t no escopo 1 e 745.494,197 t no escopo 3, separados.",
+    "candidates": [
+      "Prioridade 1: detalhar emissões de veículos usados por clientes e outras categorias do escopo 3; avaliar eficiência da frota e combustíveis com dados reais de uso, sem atribuir toda a redução à operação própria.",
+      "Prioridade 2: combustíveis e refrigerantes sob controle operacional; registrar litros, quilometragem e reposições antes de estimar projetos.",
+      "Prioridade 3: eficiência elétrica em lojas/escritórios; potencial operacional limitado diante do peso do escopo 3."
+    ],
+    "biogenic": 748776.009
+  }
+]

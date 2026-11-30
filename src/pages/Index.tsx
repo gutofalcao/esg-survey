@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import EmissionsSummary from "@/components/EmissionsSummary";
 import EmissionsChart from "@/components/EmissionsChart";
@@ -26,7 +27,7 @@ import { useInventoryData } from "@/hooks/useInventoryData";
 import { useProductionData } from "@/hooks/useProductionData";
 import { usePeriodMonitoring } from "@/hooks/usePeriodMonitoring";
 import { supabase } from "@/integrations/supabase/client";
-import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award, CalendarClock, FileSpreadsheet } from "lucide-react";
+import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award, CalendarClock, FileSpreadsheet, FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { exportInventoryPdf } from "@/utils/exportPdf";
 import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
@@ -35,6 +36,7 @@ import ImportSpreadsheetDialog from "@/components/ImportSpreadsheetDialog";
 import { useOrganization } from "@/contexts/OrganizationContext";
 
 const Index = () => {
+  const navigate = useNavigate();
   const {
     sources, actions, targets, companyInfo, loading,
     addSource, updateSource, removeSource,
@@ -117,6 +119,10 @@ const Index = () => {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              <Button variant="outline" size="sm" title="Inventários de demonstração" aria-label="Inventários de demonstração" onClick={() => navigate("/simulacoes")}>
+                <FlaskConical className="h-4 w-4" />
+                <span className="hidden sm:inline sm:ml-2">Demonstração</span>
+              </Button>
               {canWrite && (
                 <Button variant="outline" size="sm" className="gap-2" onClick={() => setImportOpen(true)}>
                   <FileSpreadsheet className="h-4 w-4" />

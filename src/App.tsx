@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { OrganizationProvider } from "@/contexts/OrganizationContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Index from "./pages/Index.tsx";
+import PublicInventories from "./pages/PublicInventories";
 import Auth from "./pages/Auth.tsx";
 import ResetPassword from "./pages/ResetPassword.tsx";
 import SelectOrg from "./pages/SelectOrg.tsx";
@@ -28,6 +29,7 @@ const App = () => (
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/invite/:token" element={<AcceptInvite />} />
             <Route path="/select-org" element={<ProtectedRoute requireOrg={false}><SelectOrg /></ProtectedRoute>} />
+            <Route path="/simulacoes" element={<ProtectedRoute requireOrg={false}><PublicInventories /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute requireOrg={false} requireSuperAdmin><SuperAdmin /></ProtectedRoute>} />
             <Route path="/org/members" element={<ProtectedRoute><OrganizationMembers /></ProtectedRoute>} />
             <Route path="/" element={<ProtectedRoute><Index /></ProtectedRoute>} />

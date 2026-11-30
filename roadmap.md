@@ -7,3 +7,8 @@
 - [x] Acrescentar premissas quantitativas por ação e base de produção/categorias da organização.
 - [x] Comparar cenário sem novas ações com ações selecionadas por ano e intensidade.
 - [x] Testar cálculos e verificar o fluxo autenticado.
+
+# Inventários públicos de demonstração
+- [x] Disponibilizar Suzano, Vale e Movida em área isolada dos registros oficiais, com fontes e limites.
+- [x] Reutilizar gráficos e cálculos do aplicativo para cenários 2027–2029 e intensidade operacional publicada.
+- [x] Testar valores e verificar seleção das empresas e cenários com conta conectada, inclusive no celular.
