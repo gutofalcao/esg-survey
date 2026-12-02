@@ -8,6 +8,7 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import Index from "./pages/Index.tsx";
 import PublicInventories from "./pages/PublicInventories";
 import Clients from "./pages/Clients";
+import ClientReports from "./pages/ClientReports";
 import Auth from "./pages/Auth.tsx";
 import ResetPassword from "./pages/ResetPassword.tsx";
 import SelectOrg from "./pages/SelectOrg.tsx";
@@ -31,6 +32,7 @@ const App = () => (
             <Route path="/invite/:token" element={<AcceptInvite />} />
             <Route path="/select-org" element={<ProtectedRoute requireOrg={false}><SelectOrg /></ProtectedRoute>} />
             <Route path="/clientes" element={<ProtectedRoute requireOrg={false}><Clients /></ProtectedRoute>} />
+            <Route path="/relatorios" element={<ProtectedRoute requireOrg={false}><ClientReports /></ProtectedRoute>} />
             <Route path="/simulacoes" element={<ProtectedRoute requireOrg={false}><PublicInventories /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute requireOrg={false} requireSuperAdmin><SuperAdmin /></ProtectedRoute>} />
             <Route path="/org/members" element={<ProtectedRoute><OrganizationMembers /></ProtectedRoute>} />

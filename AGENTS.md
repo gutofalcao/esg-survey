@@ -20,3 +20,5 @@
 
 ## Client management
 - Client profiles reuse organizations, existing membership RLS, creator ownership triggers and the existing invitation screen; keep the authenticated clients route independent of super-admin access and never create duplicate client or inventory records. Why: support day-to-day client onboarding without elevating privileges or splitting the source of truth.
+- Client reports load active rows using an explicit organization query key, constrain report years to the client's inventory years and reuse the existing PDF/logo pipeline; never change the globally selected organization just to preview a report. Why: prevent cross-client or stale data from entering personalized reports.
+- Render PDF previews with lazy-loaded pdf.js and its package-matched Vite worker, downloading the prepared Blob on a separate click. Why: show every page on mobile without depending on native iframe PDF support or losing download activation.

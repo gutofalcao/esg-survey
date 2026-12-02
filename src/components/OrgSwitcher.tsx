@@ -1,7 +1,7 @@
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Building2, Users, LogOut, Crown, FlaskConical } from "lucide-react";
+import { Building2, Users, LogOut, Crown, FlaskConical, FileText } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -42,6 +42,9 @@ export default function OrgSwitcher() {
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => navigate("/clientes")}>
             <Building2 className="h-4 w-4 mr-2" />Clientes
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => navigate("/relatorios")}>
+            <FileText className="h-4 w-4 mr-2" />Relatórios por cliente
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => navigate("/select-org")}>
             <Building2 className="h-4 w-4 mr-2" />Trocar empresa

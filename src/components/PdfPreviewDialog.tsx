@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Download, Loader2, FileDown, X } from "lucide-react";
 import { exportInventoryPdf } from "@/utils/exportPdf";
+import { deliverFile } from "@/lib/deliverFile";
+const PdfPagePreview = lazy(() => import("@/components/PdfPagePreview"));
 import type {
   EmissionSource, ReductionAction, ReductionTarget, CompanyInfo,
 } from "@/data/ghgData";
@@ -30,6 +32,7 @@ export function PdfPreviewDialog({ open, onOpenChange, data }: Props) {
   const [url, setUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string>("inventario.pdf");
   const [loading, setLoading] = useState(false);
+  const [blob, setBlob] = useState<Blob | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -39,12 +42,18 @@ export function PdfPreviewDialog({ open, onOpenChange, data }: Props) {
     (async () => {
       try {
         const result = await exportInventoryPdf(data, { mode: "blob" });
-        if (cancelled) return;
+        if (cancelled) {
+          if (result?.url) URL.revokeObjectURL(result.url);
+          return;
+        }
         if (result?.url) {
           revokeUrl = result.url;
           setUrl(result.url);
           setFileName(result.fileName);
+          setBlob(result.blob ?? null);
         }
+      } catch {
+        if (!cancelled) { setUrl(null); setBlob(null); }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -53,17 +62,12 @@ export function PdfPreviewDialog({ open, onOpenChange, data }: Props) {
       cancelled = true;
       if (revokeUrl) URL.revokeObjectURL(revokeUrl);
       setUrl(null);
+      setBlob(null);
     };
   }, [open, data]);
 
   const handleDownload = () => {
-    if (!url) return;
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    if (blob) void deliverFile(blob, fileName);
   };
 
   return (
@@ -83,16 +87,14 @@ export function PdfPreviewDialog({ open, onOpenChange, data }: Props) {
               <p className="text-sm">Gerando prévia do documento...</p>
             </div>
           )}
-          {!loading && url && (
-            <iframe
-              src={`${url}#toolbar=1&navpanes=0&view=FitH`}
-              title="Pré-visualização do PDF"
-              className="w-full h-full border-0"
-            />
+          {!loading && blob && (
+            <Suspense fallback={<div className="flex justify-center p-8"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}>
+              <PdfPagePreview blob={blob} />
+            </Suspense>
           )}
           {!loading && !url && (
             <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
-              Não foi possível gerar a prévia.
+              Não foi possível gerar a prévia. Feche e tente novamente.
             </div>
           )}
         </div>
@@ -106,7 +108,7 @@ export function PdfPreviewDialog({ open, onOpenChange, data }: Props) {
               <X className="h-4 w-4" />
               Fechar
             </Button>
-            <Button size="sm" onClick={handleDownload} disabled={!url || loading} className="gap-2">
+            <Button size="sm" onClick={handleDownload} disabled={!blob || loading} className="gap-2">
               <Download className="h-4 w-4" />
               Baixar PDF
             </Button>

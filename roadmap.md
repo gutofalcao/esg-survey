@@ -17,3 +17,8 @@
 - [x] Criar lista de clientes com busca, cadastro e edição de perfis e anos de inventário.
 - [x] Abrir inventário e convites de cada cliente preservando as permissões existentes.
 - [x] Conferir telas e regras com a Tuzzi existente, sem duplicar o cadastro nem enviar convites de teste.
+
+# Relatórios por cliente
+- [x] Criar seleção de cliente e anos com resumo do inventário e logotipo cadastrado.
+- [x] Gerar prévia e baixar o PDF personalizado reutilizando o relatório existente.
+- [x] Testar isolamento dos dados e conferir geração e download com conta conectada.
