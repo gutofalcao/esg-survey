@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowLeft, Leaf } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { LEGAL_UPDATED_AT, type LegalSection } from "@/data/legalDocuments";
+import { LEGAL_UPDATED_AT, SUPPLIER_PENDING_FIELDS, type LegalSection } from "@/data/legalDocuments";
 
 interface Props {
   title: string;
@@ -24,6 +24,18 @@ export default function LegalDocument({ title, sections, other }: Props) {
         <p role="note" className="mt-4 rounded-lg border border-accent bg-accent/10 p-3 text-sm">
           Minuta em revisão. Os trechos entre colchetes ainda serão preenchidos e o texto passará por revisão jurídica antes do lançamento comercial.
         </p>
+        <section aria-labelledby="supplier-pending-fields" className="mt-4 rounded-lg border border-dashed bg-muted/30 p-4">
+          <h2 id="supplier-pending-fields" className="text-base font-semibold">Dados do fornecedor — campos pendentes</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Preencher somente com os dados reais do fornecedor antes da divulgação comercial.</p>
+          <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+            {SUPPLIER_PENDING_FIELDS.map(field => (
+              <div key={field.label}>
+                <dt className="text-sm font-medium">{field.label}</dt>
+                <dd className="mt-0.5 text-sm text-muted-foreground">{field.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
         <div className="mt-8 space-y-8">
           {sections.map(section => (
             <section key={section.title} className="space-y-3">

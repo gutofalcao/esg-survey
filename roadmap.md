@@ -31,4 +31,5 @@
 - [ ] Criar produtos e preços no provedor com base na proposta registrada (somente após autorização).
 - [x] Registrar como proposta a vigência de 18 meses por inventário: até 12 meses de coleta e acompanhamento e 6 meses para consolidação, revisão, fechamento e relatório.
 - [ ] Implementar checkout por inventário e confirmação automática de pagamento (após ativação e criação dos produtos).
-- [ ] Completar os dados do fornecedor nos documentos legais (aguardando razão social, CNPJ e e-mail).
+- [x] Identificar claramente os campos pendentes do fornecedor nas minutas legais, sem preencher dados fictícios.
+- [ ] Completar os dados reais do fornecedor: razão social, nome fantasia, CNPJ, endereço, contatos, encarregado de dados e foro.

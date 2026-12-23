@@ -4,12 +4,26 @@ export const LEGAL_VERSION = "minuta-2026-12";
 export const LEGAL_UPDATED_AT = "23/12/2026";
 
 export const SELLER = {
-  name: "[Razão social do fornecedor]",
-  cnpj: "[CNPJ do fornecedor]",
-  email: "[e-mail de contato]",
-  dpoEmail: "[e-mail do encarregado de dados]",
-  forum: "[cidade/UF do foro]",
+  name: "[PENDENTE: razão social do fornecedor]",
+  tradeName: "[PENDENTE: nome fantasia do fornecedor]",
+  cnpj: "[PENDENTE: CNPJ do fornecedor]",
+  address: "[PENDENTE: endereço completo do fornecedor]",
+  email: "[PENDENTE: e-mail de contato do fornecedor]",
+  dpoName: "[PENDENTE: nome do encarregado de dados]",
+  dpoEmail: "[PENDENTE: e-mail do encarregado de dados]",
+  forum: "[PENDENTE: cidade/UF do foro]",
 };
+
+export const SUPPLIER_PENDING_FIELDS = [
+  { label: "Razão social", value: SELLER.name },
+  { label: "Nome fantasia", value: SELLER.tradeName },
+  { label: "CNPJ", value: SELLER.cnpj },
+  { label: "Endereço completo", value: SELLER.address },
+  { label: "E-mail de contato", value: SELLER.email },
+  { label: "Encarregado de dados", value: SELLER.dpoName },
+  { label: "E-mail do encarregado de dados", value: SELLER.dpoEmail },
+  { label: "Cidade/UF do foro", value: SELLER.forum },
+] as const;
 
 export interface LegalSection {
   title: string;
@@ -21,7 +35,7 @@ export const termsSections: LegalSection[] = [
   {
     title: "1. Quem somos e o que este documento regula",
     paragraphs: [
-      `Estes Termos de Uso regulam o acesso e o uso da plataforma Inventário GEE ("Plataforma"), fornecida por ${SELLER.name}, inscrita no CNPJ sob o nº ${SELLER.cnpj} ("Fornecedor").`,
+      `Estes Termos de Uso regulam o acesso e o uso da plataforma Inventário GEE ("Plataforma"), fornecida por ${SELLER.name}, inscrita no CNPJ sob o nº ${SELLER.cnpj}, com endereço em ${SELLER.address} ("Fornecedor").`,
       "Ao criar uma conta, você declara que leu e aceita estes Termos e a Política de Privacidade. Se você usa a Plataforma em nome de uma empresa, declara ter poderes para vinculá-la a estes Termos.",
     ],
   },
@@ -122,7 +136,7 @@ export const privacySections: LegalSection[] = [
   {
     title: "1. A quem esta política se aplica",
     paragraphs: [
-      `Esta Política explica como ${SELLER.name}, CNPJ nº ${SELLER.cnpj} ("Fornecedor"), trata dados pessoais na plataforma Inventário GEE, de acordo com a Lei nº 13.709/2018 (Lei Geral de Proteção de Dados — LGPD).`,
+      `Esta Política explica como ${SELLER.name}, CNPJ nº ${SELLER.cnpj}, com endereço em ${SELLER.address} ("Fornecedor"), trata dados pessoais na plataforma Inventário GEE, de acordo com a Lei nº 13.709/2018 (Lei Geral de Proteção de Dados — LGPD).`,
     ],
   },
   {
@@ -202,7 +216,7 @@ export const privacySections: LegalSection[] = [
   },
   {
     title: "12. Encarregado e contato",
-    paragraphs: [`Encarregado pelo tratamento de dados pessoais: [nome do encarregado] — ${SELLER.dpoEmail}. Dúvidas gerais: ${SELLER.email}.`],
+    paragraphs: [`Encarregado pelo tratamento de dados pessoais: ${SELLER.dpoName} — ${SELLER.dpoEmail}. Dúvidas gerais: ${SELLER.email}.`],
   },
   {
     title: "13. Alterações desta política",
