@@ -40,7 +40,7 @@ export default function Landing() {
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-20 border-b bg-card">
         <div className="container flex items-center justify-between gap-3 py-3">
-          <Link to="/" className="flex items-center gap-2 font-display text-lg font-bold">
+          <Link to="/" className="flex items-center gap-2 whitespace-nowrap font-display text-base font-bold sm:text-lg">
             <Leaf className="h-6 w-6 text-primary" />Inventário GEE
           </Link>
           <nav className="flex items-center gap-2">
