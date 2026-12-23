@@ -161,7 +161,15 @@ export type Database = {
           updated_at?: string
           year?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "monthly_targets_org_fk"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       organization_invitations: {
         Row: {
@@ -368,6 +376,13 @@ export type Database = {
           year?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "period_entries_org_fk"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "period_entries_source_id_fkey"
             columns: ["source_id"]
@@ -796,15 +811,6 @@ export type Database = {
     }
     Functions: {
       accept_invitation: { Args: { _token: string }; Returns: string }
-      cancel_organization: { Args: { _org_id: string }; Returns: undefined }
-      invitation_company_name: { Args: { _token: string }; Returns: string }
-      organization_member_emails: {
-        Args: { _org_id: string }
-        Returns: {
-          email: string
-          user_id: string
-        }[]
-      }
       can_manage_org: {
         Args: { _org_id: string; _user_id: string }
         Returns: boolean
@@ -813,6 +819,7 @@ export type Database = {
         Args: { _org_id: string; _user_id: string }
         Returns: boolean
       }
+      cancel_organization: { Args: { _org_id: string }; Returns: undefined }
       has_app_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -820,6 +827,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      invitation_company_name: { Args: { _token: string }; Returns: string }
       is_org_member: {
         Args: { _org_id: string; _user_id: string }
         Returns: boolean
@@ -828,6 +836,13 @@ export type Database = {
       org_role_of: {
         Args: { _org_id: string; _user_id: string }
         Returns: Database["public"]["Enums"]["org_role"]
+      }
+      organization_member_emails: {
+        Args: { _org_id: string }
+        Returns: {
+          email: string
+          user_id: string
+        }[]
       }
     }
     Enums: {
