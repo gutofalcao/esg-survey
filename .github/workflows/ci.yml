@@ -9,13 +9,15 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npx tsc -p tsconfig.app.json --noEmit
-      - run: npm test
-      - run: npm run build
+          package-manager-cache: false
+      # O Lovable mantém o bun.lock; o package-lock.json do projeto não acompanha o package.json.
+      - run: npm install -g bun@1
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bunx tsc -p tsconfig.app.json --noEmit
+      - run: bun run test
+      - run: bun run build
