@@ -32,6 +32,7 @@
 - Fuels sold as legally mandated blends take their shares per year from src/data/fuelBlends.ts (calendar-year average, estimates flagged), and admin tables merge over built-in factors item by item in src/lib/referenceMerge.ts. Why: blends and grid factors change every year and one missing admin row must not erase the base.
 - Editing or cancelling a combustion source also updates its biogenic pair (src/lib/biogenicPair.ts); year factors proposed on edit come from src/lib/yearFactors.ts and stay blank when no reference exists. Why: both rows describe the same consumption and copying another year's factor would be silent.
 - A blank year means no data, never zero: parse year inputs with src/lib/yearInputs.ts and pick reference years with src/lib/inventoryYears.ts and src/lib/targetProgress.ts, not the calendar. Why: an empty new year otherwise reads as a 100% reduction.
+- A year where every source is zero still counts as empty in `hasYearData`. Why: older forms stored zeros for years left blank.
 - Monitoring totals go through `countedEntries` in src/lib/periodMath.ts. Why: a source that changed frequency would be counted twice.
 
 ## Writes, reads & dates

@@ -111,6 +111,33 @@ export function inventoryIntensityByScope2Method(sources: EmissionSource[], year
   };
 }
 
+/** Fonte antiga que guardava só o método de mercado: o fator e a emissão gravados não são de localização. */
+function isLegacyMarketOnly(source: EmissionSource): boolean {
+  const entries = Object.values(source.years);
+  return source.scope === 2 && source.categoryId === "eletricidade_mercado_livre" && source.inputUnit === "MWh"
+    && entries.length > 0 && entries.every(entry => entry.marketEmissionFactor === undefined);
+}
+
+/**
+ * Prepara para edição uma fonte antiga que a leitura não pôde converter por falta de fator da rede.
+ * O valor gravado passa a mercado e a localização fica pendente (NaN) até alguém informar o fator.
+ */
+export function editableScope2Source(source: EmissionSource): EmissionSource {
+  if (!isLegacyMarketOnly(source)) return source;
+  return {
+    ...source,
+    years: Object.fromEntries(Object.entries(source.years).map(([year, entry]) => [year, {
+      activityData: entry.activityData, emission: NaN, emissionFactor: NaN,
+      marketEmissionFactor: entry.emissionFactor ?? source.emissionFactor, marketEmission: entry.emission,
+    }])),
+  };
+}
+
+/** Ano ainda sem localização; gravar assim perderia o valor. */
+export function pendingLocationYear(years: EmissionSource["years"]): string | undefined {
+  return Object.keys(years).find(year => Number.isNaN(years[Number(year)].emission));
+}
+
 /**
  * Compatibilidade de leitura para fontes antigas cadastradas somente como market-based.
  * O fator antigo vira mercado; localização usa o SIN do ano. Se faltar fator da rede,
@@ -118,9 +145,8 @@ export function inventoryIntensityByScope2Method(sources: EmissionSource[], year
  */
 export function normalizeLegacyScope2Sources(sources: EmissionSource[], gridFactors: Record<number, number>): EmissionSource[] {
   return sources.map(source => {
-    if (source.scope !== 2 || source.categoryId !== "eletricidade_mercado_livre" || source.inputUnit !== "MWh") return source;
+    if (!isLegacyMarketOnly(source)) return source;
     const entries = Object.entries(source.years);
-    if (!entries.length || entries.some(([, entry]) => entry.marketEmissionFactor !== undefined)) return source;
     if (entries.some(([year]) => !validFactor(gridFactors[Number(year)]))) return source;
     const years = Object.fromEntries(entries.map(([year, entry]) => {
       const locationFactor = gridFactors[Number(year)];

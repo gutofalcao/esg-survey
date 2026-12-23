@@ -18,7 +18,8 @@ function blendOf(source: EmissionSource, fuels: Fuel[]): Fuel | undefined {
  */
 export function suggestedYearFactor(source: EmissionSource, year: number, refs: { sinFactors: Record<number, number>; fuels: Fuel[]; gwp: Record<string, number> }): number | null {
   const entry = source.years[year];
-  if (entry) return entry.emissionFactor ?? source.emissionFactor;
+  // NaN: fonte antiga só de mercado, cujo fator de localização ainda não foi informado.
+  if (entry && !Number.isNaN(entry.emissionFactor)) return entry.emissionFactor ?? source.emissionFactor;
   if (source.scope === 2) return refs.sinFactors[year] ?? null;
   const fuel = blendOf(source, refs.fuels);
   if (!fuel) return null;

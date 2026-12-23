@@ -38,6 +38,12 @@ export function periodEmissionKg(source: EmissionSource, year: number, activity:
   return yearEmission(source, year, activity) * 1000;
 }
 
+/** GWP após trocar o gás; fator ou dado já em CO₂e embute o GWP e não muda. */
+export function gwpForGas(source: EmissionSource, gas: GHGGas, table: Record<string, number>): number {
+  const inCo2e = source.inputUnit === "tCO2e" || /co[2₂]e/i.test(source.emissionFactorUnit);
+  return gas === source.gas || inCo2e ? source.gwp : table[gas] ?? source.gwp;
+}
+
 /**
  * Recalcula a fonte após a edição na tabela. Só muda o que foi editado: um ano cujo dado de atividade
  * não mudou mantém a emissão registrada, e o fator próprio de cada ano é preservado enquanto o fator
@@ -45,8 +51,10 @@ export function periodEmissionKg(source: EmissionSource, year: number, activity:
  */
 export function recalculateYears(
   original: EmissionSource,
-  edited: { emissionFactor: number; activity: Record<number, number>; yearFactors?: Record<number, number> },
+  edited: { emissionFactor: number; activity: Record<number, number>; yearFactors?: Record<number, number>; gwp?: number },
 ): EmissionSource["years"] {
+  const spec = { ...original, gwp: edited.gwp ?? original.gwp };
+  const gwpChanged = spec.gwp !== original.gwp;
   const factorChanged = edited.emissionFactor !== original.emissionFactor;
   const years: EmissionSource["years"] = {};
   for (const [key, activityData] of Object.entries(edited.activity)) {
@@ -54,15 +62,15 @@ export function recalculateYears(
     const previous = original.years[year];
     const ownFactor = edited.yearFactors?.[year];
     const ownFactorChanged = ownFactor !== undefined && ownFactor !== (previous?.emissionFactor ?? original.emissionFactor);
-    if (!factorChanged && !ownFactorChanged && previous && previous.activityData === activityData) { years[year] = previous; continue; }
+    if (!factorChanged && !gwpChanged && !ownFactorChanged && previous && previous.activityData === activityData) { years[year] = previous; continue; }
     const yearFactor = ownFactor ?? (factorChanged ? undefined : previous?.emissionFactor);
-    const emission = emissionTonnes(activityData, { ...original, emissionFactor: yearFactor ?? edited.emissionFactor });
+    const emission = emissionTonnes(activityData, { ...spec, emissionFactor: yearFactor ?? edited.emissionFactor });
     const updated: EmissionSource["years"][number] = yearFactor === undefined
       ? { activityData, emission }
       : { activityData, emission, emissionFactor: yearFactor };
     if (previous?.marketEmissionFactor !== undefined) {
       updated.marketEmissionFactor = previous.marketEmissionFactor;
-      updated.marketEmission = emissionTonnes(activityData, { ...original, emissionFactor: previous.marketEmissionFactor });
+      updated.marketEmission = emissionTonnes(activityData, { ...spec, emissionFactor: previous.marketEmissionFactor });
       if (previous.marketInstrument) updated.marketInstrument = previous.marketInstrument;
     }
     years[year] = updated;

@@ -1,6 +1,9 @@
 import type { EmissionSource } from "@/data/ghgData";
 
-/** Verdadeiro quando alguma fonte tem lançamento no ano (mesmo que zero). */
+/**
+ * Verdadeiro quando alguma fonte tem consumo ou emissão no ano. Um ano inteiro zerado não conta: os
+ * formulários antigos gravavam zero nos anos em branco, e aceitá-los leria anos vazios como 100% de redução.
+ */
 export function hasYearData(sources: EmissionSource[], year: number): boolean {
   return sources.some(s => !s.isBiomass && s.years[year] !== undefined && (s.years[year].activityData > 0 || s.years[year].emission > 0));
 }

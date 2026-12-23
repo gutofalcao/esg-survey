@@ -12,7 +12,8 @@ import ConfirmDelete from "@/components/ConfirmDelete";
 import { sortedYears, type SourceFormProps } from "@/components/forms/SourceFormParts";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useToast } from "@/hooks/use-toast";
-import { scope2SourceYear, scope2YearEntry } from "@/lib/scope2";
+import { editableScope2Source, pendingLocationYear, scope2SourceYear, scope2YearEntry } from "@/lib/scope2";
+import { suggestedYearFactor } from "@/lib/yearFactors";
 
 interface Props extends SourceFormProps {
   onUpdateSource?: (source: EmissionSource) => Promise<boolean>;
@@ -26,7 +27,7 @@ export default function ElectricityForm({ sources, onAddSource, onUpdateSource, 
   const { canWrite } = useOrganization();
   const latestYear = formYears[formYears.length - 1];
   const { toast } = useToast();
-  const { sinFactors } = useReferenceData();
+  const { sinFactors, fuels, gwp } = useReferenceData();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editingSource, setEditingSource] = useState<EmissionSource | null>(null);
@@ -45,12 +46,13 @@ export default function ElectricityForm({ sources, onAddSource, onUpdateSource, 
     setMarketFactors(blankYears(formYears));
   };
 
-  const openEdit = (source: EmissionSource) => {
+  const openEdit = (stored: EmissionSource) => {
+    const source = editableScope2Source(stored);
     setEditingSource(source);
     setFacilityName(source.source); setDescription(source.description);
     setMarketInstrument(source.years[latestYear]?.marketInstrument ?? Object.values(source.years).find(year => year.marketInstrument)?.marketInstrument ?? "");
     setYearData(Object.fromEntries(formYears.map(year => [year, String(source.years[year]?.activityData ?? "")])));
-    setLocationFactors(Object.fromEntries(formYears.map(year => [year, String(source.years[year] ? source.years[year].emissionFactor ?? source.emissionFactor : sinFactors[year] ?? "")])));
+    setLocationFactors(Object.fromEntries(formYears.map(year => [year, String(suggestedYearFactor(source, year, { sinFactors, fuels, gwp }) ?? "")])));
     setMarketFactors(Object.fromEntries(formYears.map(year => [year, String(source.years[year]?.marketEmissionFactor ?? "")])));
     setOpen(true);
   };
@@ -96,6 +98,11 @@ export default function ElectricityForm({ sources, onAddSource, onUpdateSource, 
     const sourceFactor = Number(locationFactors[filledYears[filledYears.length - 1]]);
     // Anos fora do inventário atual são preservados; ano em branco deixa de ter lançamento.
     const years: EmissionSource["years"] = Object.fromEntries(Object.entries(editingSource?.years ?? {}).filter(([year]) => !formYears.includes(Number(year))));
+    const pending = pendingLocationYear(years);
+    if (pending) {
+      toast({ title: "Fator de localização pendente", description: `Inclua ${pending} nos anos do inventário e informe o fator da rede antes de salvar.`, variant: "destructive" });
+      return;
+    }
     for (const year of filledYears) {
       years[year] = scope2YearEntry(Number(yearData[year]), Number(locationFactors[year]), optionalFactor(marketFactors[year] ?? ""), marketInstrument);
     }

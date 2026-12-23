@@ -8,31 +8,35 @@ import { GHG_GASES, getCategoryLabel, type EmissionSource, type GHGGas } from "@
 import { useReferenceData } from "@/hooks/useReferenceData";
 import { toast } from "@/hooks/use-toast";
 import { BIOGENIC_SUFFIX, biogenicPair } from "@/lib/biogenicPair";
-import { recalculateYears } from "@/lib/emissionMath";
+import { gwpForGas, recalculateYears } from "@/lib/emissionMath";
+import { editableScope2Source, pendingLocationYear } from "@/lib/scope2";
 import { suggestedYearFactor, usesYearFactors } from "@/lib/yearFactors";
 import { factorProblem, numberFrom, parseYearInputs, type YearText } from "@/lib/yearInputs";
 
 const tonnes = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
-export default function SourceEditDialog({ source, sources, years, onUpdateSource, onClose }: {
+export default function SourceEditDialog({ source: stored, sources, years, onUpdateSource, onClose }: {
   source: EmissionSource; sources: EmissionSource[]; years: number[];
   onUpdateSource: (source: EmissionSource) => Promise<boolean>; onClose: () => void;
 }) {
   const refs = useReferenceData();
+  // Fixados na abertura: salvar a fonte muda o nome, e uma nova tentativa ainda precisa achar o par.
+  const [source] = useState(() => editableScope2Source(stored));
+  const [pair] = useState(() => biogenicPair(sources, stored));
   const perYear = usesYearFactors(source);
   const direct = source.inputUnit === "tCO2e";
-  const pair = biogenicPair(sources, source);
   const [name, setName] = useState(source.source);
   const [gas, setGas] = useState<GHGGas>(source.gas);
+  const gwp = gwpForGas(source, gas, refs.gwp);
   const [factor, setFactor] = useState(String(source.emissionFactor));
   const [activity, setActivity] = useState<YearText>(() => Object.fromEntries(years.map(y => [y, source.years[y] ? String(source.years[y].activityData) : ""])));
   const [yearFactors, setYearFactors] = useState<YearText>(() => Object.fromEntries(years.map(y => [y, String(suggestedYearFactor(source, y, refs) ?? "")])));
   const [saving, setSaving] = useState(false);
 
   /** Resultado da edição para uma fonte; anos fora do inventário atual são preservados. */
-  const rebuild = (target: EmissionSource, values: Record<number, number>, emissionFactor: number, factors?: Record<number, number>): EmissionSource["years"] => ({
+  const rebuild = (target: EmissionSource, values: Record<number, number>, emissionFactor: number, factors?: Record<number, number>, newGwp?: number): EmissionSource["years"] => ({
     ...Object.fromEntries(Object.entries(target.years).filter(([year]) => !years.includes(Number(year)))),
-    ...recalculateYears(target, { emissionFactor, activity: values, yearFactors: factors }),
+    ...recalculateYears(target, { emissionFactor, activity: values, yearFactors: factors, gwp: newGwp }),
   });
 
   const preview = (year: number) => {
@@ -40,7 +44,7 @@ export default function SourceEditDialog({ source, sources, years, onUpdateSourc
     const own = numberFrom(yearFactors[year]);
     const general = numberFrom(factor);
     if (value === null || !(value >= 0) || (perYear ? own === null || !(own >= 0) : !direct && !(general !== null && general > 0))) return null;
-    return recalculateYears(source, { emissionFactor: perYear || direct ? source.emissionFactor : general!, activity: { [year]: value }, yearFactors: perYear ? { [year]: own! } : undefined })[year];
+    return recalculateYears(source, { emissionFactor: perYear || direct ? source.emissionFactor : general!, activity: { [year]: value }, yearFactors: perYear ? { [year]: own! } : undefined, gwp })[year];
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -58,17 +62,23 @@ export default function SourceEditDialog({ source, sources, years, onUpdateSourc
     const factors = perYear ? Object.fromEntries(filled.map(year => [year, numberFrom(yearFactors[year])!])) : undefined;
     const emissionFactor = perYear ? factors![Math.max(...filled)] : direct ? source.emissionFactor : numberFrom(factor)!;
     // Com fator por ano, o fator geral é só a referência do ano mais recente e não recalcula nada.
-    const updated: EmissionSource = { ...source, source: name.trim(), gas, emissionFactor, years: rebuild(source, parsed.activity, perYear ? source.emissionFactor : emissionFactor, factors) };
+    const updated: EmissionSource = { ...source, source: name.trim(), gas, gwp, emissionFactor, years: rebuild(source, parsed.activity, perYear ? source.emissionFactor : emissionFactor, factors, gwp) };
+    const pending = pendingLocationYear(updated.years);
+    if (pending) {
+      toast({ title: "Fator de localização pendente", description: `Inclua ${pending} nos anos do inventário e informe o fator da rede antes de salvar.`, variant: "destructive" });
+      return;
+    }
 
     setSaving(true);
     let saved = await onUpdateSource(updated);
     if (saved && pair) {
       const pairFactors = usesYearFactors(pair) ? Object.fromEntries(filled.map(year => [year, suggestedYearFactor(pair, year, refs) ?? pair.emissionFactor])) : undefined;
       saved = await onUpdateSource({ ...pair, source: name.trim() + BIOGENIC_SUFFIX, years: rebuild(pair, parsed.activity, pair.emissionFactor, pairFactors) });
-      if (!saved) toast({ title: "CO₂ biogênico não atualizado", description: "A parte fóssil foi salva. Edite a fonte biogênica correspondente para igualar o consumo.", variant: "destructive" });
+      if (!saved) toast({ title: "CO₂ biogênico não atualizado", description: "A parte fóssil foi salva. Tente salvar de novo para igualar o consumo biogênico.", variant: "destructive" });
     }
     setSaving(false);
-    if (saved) toast({ title: "Fonte atualizada" });
+    if (!saved) return;
+    toast({ title: "Fonte atualizada" });
     onClose();
   };
 
@@ -89,12 +99,13 @@ export default function SourceEditDialog({ source, sources, years, onUpdateSourc
                   <SelectTrigger id="edit-gas"><SelectValue /></SelectTrigger>
                   <SelectContent>{GHG_GASES.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent>
                 </Select>
+                {gwp !== source.gwp && <p className="text-xs text-muted-foreground">O GWP passa de {source.gwp.toLocaleString("pt-BR")} para {gwp.toLocaleString("pt-BR")} e todos os anos são recalculados. Confira se o fator também corresponde ao novo gás.</p>}
               </div>
               {!perYear && !direct && (
                 <div className="space-y-1.5">
                   <Label htmlFor="edit-factor">Fator de emissão ({source.emissionFactorUnit})</Label>
                   <Input id="edit-factor" type="number" min="0" step="any" value={factor} onChange={e => setFactor(e.target.value)} />
-                  <p className="text-xs text-muted-foreground">Mudar o fator recalcula todos os anos. GWP aplicado: {source.gwp.toLocaleString("pt-BR")}.</p>
+                  <p className="text-xs text-muted-foreground">Mudar o fator recalcula todos os anos. GWP aplicado: {gwp.toLocaleString("pt-BR")}.</p>
                 </div>
               )}
             </div>

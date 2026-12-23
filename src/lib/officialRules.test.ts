@@ -8,11 +8,12 @@ import { BIOGENIC_SUFFIX, biogenicPair } from "./biogenicPair";
 import { chunk, niceMax } from "./chartScale";
 import { formatDateOnly, isExpiredOn, todayIso } from "./dates";
 import { latestYearWithData } from "./inventoryYears";
+import { gwpForGas, recalculateYears } from "./emissionMath";
 import { countedEntries, monthlyTonnes, percentChange } from "./periodMath";
 import { mergeFuels, mergeGridFactors, type FuelRow } from "./referenceMerge";
 import { referencePayload } from "./referencePayload";
 import { targetProgress } from "./targetProgress";
-import { scope2YearTotals } from "./scope2";
+import { editableScope2Source, pendingLocationYear, scope2YearTotals } from "./scope2";
 import { suggestedYearFactor, usesYearFactors } from "./yearFactors";
 import { parseYearInputs } from "./yearInputs";
 
@@ -39,6 +40,7 @@ describe("bases de cálculo do painel", () => {
     expect(mergeFuels([gasoline], [{ ...row, co2_ef: 1.5 }])[0].co2_ef).toBe(1.5);
     expect(mergeFuels([gasoline], [{ ...row, co2_ef: 1.5 }])[0].blend).toBeUndefined();
     expect(mergeFuels([gasoline], [{ ...row, is_active: false }])).toEqual([]);
+    expect(mergeFuels([gasoline], [{ ...row, ch4_ef: 0.5 }])[0]).toMatchObject({ ch4_ef: 0.5, blend: gasoline.blend });
   });
   it("SIN: cadastro do painel prevalece por ano e inativo deixa o ano sem fator", () => {
     expect(mergeGridFactors({ 2023: 0.0385, 2024: 0.0545 }, [{ year: 2024, factor_tco2_mwh: 0.06, is_active: true }, { year: 2023, factor_tco2_mwh: 1, is_active: false }])).toEqual({ 2024: 0.06 });
@@ -66,6 +68,25 @@ describe("fator por ano na edição", () => {
   });
 });
 
+describe("edição sem perder a base de cálculo", () => {
+  it("fonte antiga só de mercado pede o fator de localização e preserva o de mercado", () => {
+    const legacy = src({ scope: 2, categoryId: "eletricidade_mercado_livre", inputUnit: "MWh", emissionFactor: 0.02, emissionFactorUnit: "tCO2/MWh", years: { 2026: { activityData: 100, emission: 2 } } });
+    const editable = editableScope2Source(legacy);
+    expect(suggestedYearFactor(editable, 2026, { sinFactors: {}, fuels: [], gwp: {} })).toBeNull();
+    expect(pendingLocationYear(editable.years)).toBe("2026");
+    const years = recalculateYears(editable, { emissionFactor: 0.02, activity: { 2026: 200 }, yearFactors: { 2026: 0.05 } });
+    expect(years[2026]).toEqual({ activityData: 200, emission: 10, emissionFactor: 0.05, marketEmissionFactor: 0.02, marketEmission: 4 });
+    expect(pendingLocationYear(years)).toBeUndefined();
+  });
+  it("trocar o gás recalcula com o novo GWP, exceto quando o fator já está em CO₂e", () => {
+    const table = { CO2: 1, CH4: 28 };
+    const source = src({ years: { 2026: { activityData: 1000, emission: 1 } } });
+    expect(gwpForGas(source, "CH4", table)).toBe(28);
+    expect(recalculateYears(source, { emissionFactor: 1, activity: { 2026: 1000 }, gwp: 28 })[2026].emission).toBe(28);
+    expect(gwpForGas(src({ emissionFactorUnit: "kgCO2e/L" }), "CH4", table)).toBe(1);
+  });
+});
+
 describe("energia térmica no Escopo 2", () => {
   it("usa o fator do fornecedor nos dois métodos e não bloqueia o total de mercado", () => {
     const steam = src({ scope: 2, categoryId: "energia_termica", inputUnit: "t", emissionFactor: 200, emissionFactorUnit: "kgCO2e/t", years: { 2026: { activityData: 10, emission: 2 } } });
@@ -82,6 +103,7 @@ describe("dados por ano", () => {
   it("o ano novo vazio não vira o ano corrente do inventário", () => {
     expect(latestYearWithData([src({ years: { 2026: year(10) } })], [2025, 2026, 2027])).toBe(2026);
     expect(latestYearWithData([], [2027])).toBeNull();
+    expect(latestYearWithData([src({ years: { 2026: year(10), 2027: year(0) } })])).toBe(2026);
   });
   it("encontra o par biogênico só quando é inequívoco", () => {
     const fossil = src(), bio = src({ id: "b", isBiomass: true, source: "Frota" + BIOGENIC_SUFFIX });

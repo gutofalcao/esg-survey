@@ -20,7 +20,10 @@ export function mergeFuels(base: Fuel[], rows: FuelRow[]): Fuel[] {
     byKey.delete(fuel.id);
     if (!row.is_active) return [];
     // A mistura por ano só deixa de valer quando o administrador cadastrou um fator realmente próprio.
-    if (fuel.blend && (near(row.co2_ef, fuel.co2_ef) || (fuel.id === "gasolina_c" && near(row.co2_ef, LEGACY_GASOLINE_C)))) return [fuel];
+    if (fuel.blend && (near(row.co2_ef, fuel.co2_ef) || (fuel.id === "gasolina_c" && near(row.co2_ef, LEGACY_GASOLINE_C)))) {
+      const { co2_ef: _co2, co2_biogenic: _biogenic, ...other } = fromRow(row);
+      return [{ ...fuel, ...other, density: other.density ?? fuel.density }];
+    }
     return [fromRow(row)];
   });
   return [...merged, ...[...byKey.values()].filter(row => row.is_active).map(fromRow)];
