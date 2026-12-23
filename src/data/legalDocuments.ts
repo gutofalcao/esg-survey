@@ -55,7 +55,8 @@ export const termsSections: LegalSection[] = [
   {
     title: "5. Planos, preços e pagamento",
     paragraphs: [
-      "[A definir] As condições comerciais — planos, valores, periodicidade, forma de pagamento, reajuste e cancelamento — serão descritas nesta seção e na proposta ou página de planos aceita pela empresa.",
+      "A cobrança é feita por inventário reportado: um pagamento único para cada ano de inventário fechado pela empresa na Plataforma. Não há mensalidade.",
+      "[A definir] Os valores, a forma de pagamento, o que está incluído em cada inventário, as condições de reajuste e de reembolso serão descritos nesta seção e na proposta ou página de preços aceita pela empresa.",
       "Durante o período de acesso antecipado, o uso pode ser oferecido sem cobrança, a critério do Fornecedor, que comunicará com antecedência o início de qualquer cobrança.",
     ],
   },
