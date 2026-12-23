@@ -25,7 +25,10 @@
 # Camada comercial
 - [x] Definir cobrança única por ano de inventário fechado, sem mensalidade ou renovação automática.
 - [x] Registrar pagamento por cartão diretamente no aplicativo e atualizar os Termos de Uso.
-- [ ] Ativar o Paddle em ambiente de teste (aguardando confirmação).
-- [ ] Criar produtos e preços (aguardando planos e valores).
+- [x] Registrar como proposta, sem ativar cobranças: R$ 4.900 por inventário reportado e R$ 2.900 para as primeiras 3 a 5 empresas piloto.
+- [x] Registrar acesso à Plataforma durante toda a vigência contratada, permitindo coleta e revisão gradual dos dados para geração do inventário.
+- [ ] Ativar o Paddle em ambiente de teste (não autorizado no momento).
+- [ ] Criar produtos e preços no provedor com base na proposta registrada (somente após autorização).
+- [ ] Formalizar a duração exata da vigência de acesso na proposta comercial.
 - [ ] Implementar checkout por inventário e confirmação automática de pagamento (após ativação e criação dos produtos).
 - [ ] Completar os dados do fornecedor nos documentos legais (aguardando razão social, CNPJ e e-mail).

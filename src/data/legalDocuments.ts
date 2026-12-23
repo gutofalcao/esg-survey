@@ -55,9 +55,10 @@ export const termsSections: LegalSection[] = [
   {
     title: "5. Planos, preços e pagamento",
     paragraphs: [
-      "A cobrança é feita por inventário reportado: um pagamento único para cada ano de inventário fechado pela empresa na Plataforma. Não há mensalidade nem renovação automática.",
+      "A cobrança é feita por inventário reportado: um pagamento único para cada inventário, correspondente a um CNPJ e um ano de referência. Não há mensalidade nem renovação automática.",
       "O pagamento é feito por cartão, diretamente na Plataforma, pelo próprio cliente. Cada pagamento corresponde a um inventário reportado.",
-      "[A definir] Os valores, o que está incluído em cada inventário e as condições de reembolso serão descritos nesta seção e na página de preços aceita pela empresa.",
+      "O valor contratado dá acesso à Plataforma durante toda a vigência vinculada ao inventário, permitindo coletar, lançar, revisar e consolidar os dados gradualmente, sem prejuízo à geração do inventário ao final do período. A duração da vigência consta da proposta comercial aceita pela empresa.",
+      "Os valores e o que está incluído em cada inventário serão descritos na proposta comercial ou na página de preços aceita pela empresa. [A definir: condições de reembolso.]",
       "Durante o período de acesso antecipado, o uso pode ser oferecido sem cobrança, a critério do Fornecedor, que comunicará com antecedência o início de qualquer cobrança.",
     ],
   },
