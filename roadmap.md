@@ -22,3 +22,10 @@
 - [x] Criar seleção de cliente e anos com resumo do inventário e logotipo cadastrado.
 - [x] Gerar prévia e baixar o PDF personalizado reutilizando o relatório existente.
 - [x] Testar isolamento dos dados e conferir geração e download com conta conectada.
+# Camada comercial
+- [x] Definir cobrança única por ano de inventário fechado, sem mensalidade ou renovação automática.
+- [x] Registrar pagamento por cartão diretamente no aplicativo e atualizar os Termos de Uso.
+- [ ] Ativar o Paddle em ambiente de teste (aguardando confirmação).
+- [ ] Criar produtos e preços (aguardando planos e valores).
+- [ ] Implementar checkout por inventário e confirmação automática de pagamento (após ativação e criação dos produtos).
+- [ ] Completar os dados do fornecedor nos documentos legais (aguardando razão social, CNPJ e e-mail).
