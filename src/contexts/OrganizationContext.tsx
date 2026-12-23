@@ -124,16 +124,14 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    supabase.auth.getSession().then(async ({ data: { session: existing } }) => {
+    // Companies are loaded once, by the effect below, when the signed-in user is known.
+    supabase.auth.getSession().then(({ data: { session: existing } }) => {
       setSession(existing);
-      if (existing?.user) {
-        await loadOrgs(existing.user.id);
-      }
       setLoading(false);
     });
 
     return () => subscription.unsubscribe();
-  }, [loadOrgs]);
+  }, []);
 
   // Refresh orgs when session changes (after login)
   useEffect(() => {

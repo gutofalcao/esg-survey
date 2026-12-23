@@ -20,19 +20,20 @@ export type Database = {
           actor_email: string | null
           actor_id: string | null
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: string
           organization_id: string | null
           target_id: string | null
           target_label: string | null
           target_type: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_email?: string | null
           actor_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           organization_id?: string | null
           target_id?: string | null
@@ -44,7 +45,7 @@ export type Database = {
           actor_email?: string | null
           actor_id?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           organization_id?: string | null
           target_id?: string | null
@@ -73,8 +74,9 @@ export type Database = {
           scope: number
           source: string
           updated_at: string
-          years: Json
+          years: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           created_at?: string
@@ -94,7 +96,7 @@ export type Database = {
           scope: number
           source: string
           updated_at?: string
-          years?: Json
+          years?: NonNullable<Json>
         }
         Update: {
           category_id?: string
@@ -115,7 +117,7 @@ export type Database = {
           scope?: number
           source?: string
           updated_at?: string
-          years?: Json
+          years?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -138,6 +140,7 @@ export type Database = {
           updated_at: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -173,6 +176,7 @@ export type Database = {
           role: Database["public"]["Enums"]["org_role"]
           token: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           created_at?: string
@@ -215,6 +219,7 @@ export type Database = {
           role: Database["public"]["Enums"]["org_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -247,7 +252,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           id: string
-          inventory_years: Json
+          inventory_years: NonNullable<Json>
           logo_path: string | null
           name: string
           responsible_email: string
@@ -255,6 +260,7 @@ export type Database = {
           sector: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           base_year?: number
           cnpj?: string
@@ -262,7 +268,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
-          inventory_years?: Json
+          inventory_years?: NonNullable<Json>
           logo_path?: string | null
           name?: string
           responsible_email?: string
@@ -277,7 +283,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
-          inventory_years?: Json
+          inventory_years?: NonNullable<Json>
           logo_path?: string | null
           name?: string
           responsible_email?: string
@@ -310,6 +316,7 @@ export type Database = {
           updated_at: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           activity_value?: number
           closed_at?: string | null
@@ -377,6 +384,7 @@ export type Database = {
           volume: number
           year: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_at?: string | null
@@ -429,6 +437,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           created_at?: string
@@ -488,6 +497,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           base_year: number
           created_at?: string
@@ -546,6 +556,7 @@ export type Database = {
           valid_from: string | null
           version: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           ch4_ef?: number
@@ -597,6 +608,7 @@ export type Database = {
           updated_at: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           factor_tco2_mwh: number
@@ -630,6 +642,7 @@ export type Database = {
           reference_set: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           gas: string
@@ -665,6 +678,7 @@ export type Database = {
           url: string
           version: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -698,6 +712,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -728,6 +743,7 @@ export type Database = {
           organization_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           certificate_type?: string
           created_at?: string
