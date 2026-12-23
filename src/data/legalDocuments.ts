@@ -57,7 +57,7 @@ export const termsSections: LegalSection[] = [
     paragraphs: [
       "A cobrança é feita por inventário reportado: um pagamento único para cada inventário, correspondente a um CNPJ e um ano de referência. Não há mensalidade nem renovação automática.",
       "O pagamento é feito por cartão, diretamente na Plataforma, pelo próprio cliente. Cada pagamento corresponde a um inventário reportado.",
-      "O valor contratado dá acesso à Plataforma durante toda a vigência vinculada ao inventário, permitindo coletar, lançar, revisar e consolidar os dados gradualmente, sem prejuízo à geração do inventário ao final do período. A duração da vigência consta da proposta comercial aceita pela empresa.",
+      "O valor contratado dá acesso à Plataforma durante toda a vigência vinculada ao inventário, permitindo coletar, lançar, revisar e consolidar os dados gradualmente, sem prejuízo à geração do inventário ao final do período. Como proposta padrão, a vigência é de 18 meses contados da ativação do inventário, abrangendo coleta e acompanhamento, consolidação, revisões, fechamento e emissão do relatório. A duração aplicável consta da proposta comercial aceita pela empresa.",
       "Os valores e o que está incluído em cada inventário serão descritos na proposta comercial ou na página de preços aceita pela empresa. [A definir: condições de reembolso.]",
       "Durante o período de acesso antecipado, o uso pode ser oferecido sem cobrança, a critério do Fornecedor, que comunicará com antecedência o início de qualquer cobrança.",
     ],

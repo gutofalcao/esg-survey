@@ -29,6 +29,6 @@
 - [x] Registrar acesso à Plataforma durante toda a vigência contratada, permitindo coleta e revisão gradual dos dados para geração do inventário.
 - [ ] Ativar o Paddle em ambiente de teste (não autorizado no momento).
 - [ ] Criar produtos e preços no provedor com base na proposta registrada (somente após autorização).
-- [ ] Formalizar a duração exata da vigência de acesso na proposta comercial.
+- [x] Registrar como proposta a vigência de 18 meses por inventário: até 12 meses de coleta e acompanhamento e 6 meses para consolidação, revisão, fechamento e relatório.
 - [ ] Implementar checkout por inventário e confirmação automática de pagamento (após ativação e criação dos produtos).
 - [ ] Completar os dados do fornecedor nos documentos legais (aguardando razão social, CNPJ e e-mail).
