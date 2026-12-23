@@ -4,7 +4,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { EmissionSource, YEARS, getVariation, getCategoryLabel, calculateEmission, type GHGGas } from "@/data/ghgData";
+import { EmissionSource, YEARS as DEFAULT_YEARS, getVariation, getCategoryLabel, type GHGGas } from "@/data/ghgData";
+import { recalculateYears } from "@/lib/emissionMath";
 import { Pencil, Check, X, Trash2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 
@@ -12,6 +13,7 @@ interface Props {
   sources: EmissionSource[];
   onUpdateSource?: (source: EmissionSource) => Promise<void>;
   onRemoveSource?: (id: string) => Promise<void>;
+  years?: number[];
 }
 
 const scopeBadgeClass: Record<number, string> = {
@@ -28,7 +30,10 @@ interface EditState {
   years: Record<number, { activityData: number; emission: number }>;
 }
 
-export default function InventoryTable({ sources, onUpdateSource, onRemoveSource }: Props) {
+export default function InventoryTable({ sources, onUpdateSource, onRemoveSource, years }: Props) {
+  const YEARS = (years && years.length > 0 ? [...years] : [...DEFAULT_YEARS]).sort((a, b) => a - b);
+  const firstYear = YEARS[0];
+  const lastYear = YEARS[YEARS.length - 1];
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editState, setEditState] = useState<EditState | null>(null);
 
@@ -39,9 +44,9 @@ export default function InventoryTable({ sources, onUpdateSource, onRemoveSource
       source: item.source,
       gas: item.gas,
       emissionFactor: item.emissionFactor,
-      years: JSON.parse(JSON.stringify(item.years)),
+      years: Object.fromEntries(YEARS.map(y => [y, { activityData: item.years[y]?.activityData ?? 0, emission: item.years[y]?.emission ?? 0 }])),
     });
-  }, []);
+  }, [YEARS]);
 
   const cancelEdit = useCallback(() => {
     setEditingId(null);
@@ -53,22 +58,18 @@ export default function InventoryTable({ sources, onUpdateSource, onRemoveSource
     const original = sources.find(s => s.id === editState.id);
     if (!original) return;
 
-    // Recalculate emissions based on updated activity data & factor
-    const updatedYears: Record<number, { activityData: number; emission: number }> = {};
-    for (const [yearStr, data] of Object.entries(editState.years)) {
-      const year = Number(yearStr);
-      updatedYears[year] = {
-        activityData: data.activityData,
-        emission: calculateEmission(data.activityData, editState.emissionFactor, original.gwp),
-      };
-    }
+    // Só recalcula o que foi editado, na unidade do fator da fonte
+    const updatedYears = recalculateYears(original, {
+      emissionFactor: editState.emissionFactor,
+      activity: Object.fromEntries(Object.entries(editState.years).map(([year, data]) => [year, data.activityData])),
+    });
 
     await onUpdateSource({
       ...original,
       source: editState.source,
       gas: editState.gas as GHGGas,
       emissionFactor: editState.emissionFactor,
-      years: updatedYears,
+      years: { ...original.years, ...updatedYears },
     });
     toast({ title: "Fonte atualizada com sucesso" });
     cancelEdit();
@@ -109,7 +110,7 @@ export default function InventoryTable({ sources, onUpdateSource, onRemoveSource
         <p className="text-xs text-muted-foreground">
           {editable
             ? "Clique no ícone de lápis para editar uma fonte inline. Os valores de emissão são recalculados automaticamente."
-            : "Fórmula: Emissão = Dado de Atividade × Fator de Emissão × GWP"}
+            : "Emissão (tCO₂e) = Dado de Atividade × Fator de Emissão × GWP, convertida conforme a unidade do fator"}
         </p>
       </CardHeader>
       <CardContent className="overflow-x-auto">
@@ -133,8 +134,8 @@ export default function InventoryTable({ sources, onUpdateSource, onRemoveSource
               group.items.map((item, idx) => {
                 const isEditing = editingId === item.id;
                 const variation = getVariation(
-                  item.years[YEARS[2]]?.emission || 0,
-                  item.years[YEARS[0]]?.emission || 0
+                  item.years[lastYear]?.emission || 0,
+                  item.years[firstYear]?.emission || 0
                 );
 
                 return (
@@ -189,8 +190,8 @@ export default function InventoryTable({ sources, onUpdateSource, onRemoveSource
                     {YEARS.map(y => {
                       const yearData = isEditing ? editState?.years[y] : item.years[y];
                       const actData = yearData?.activityData || 0;
-                      const emission = isEditing
-                        ? calculateEmission(actData, editState?.emissionFactor || 0, item.gwp)
+                      const emission = isEditing && editState
+                        ? recalculateYears(item, { emissionFactor: editState.emissionFactor, activity: { [y]: actData } })[y].emission
                         : (yearData?.emission || 0);
 
                       return (
@@ -259,8 +260,8 @@ export default function InventoryTable({ sources, onUpdateSource, onRemoveSource
                 </TableRow>
                 {biomass.map(item => {
                   const variation = getVariation(
-                    item.years[YEARS[2]]?.emission || 0,
-                    item.years[YEARS[0]]?.emission || 0
+                    item.years[lastYear]?.emission || 0,
+                    item.years[firstYear]?.emission || 0
                   );
                   return (
                     <TableRow key={item.id} className="text-muted-foreground">

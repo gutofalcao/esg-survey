@@ -217,12 +217,12 @@ export const TRANSPORT_MODES: TransportMode[] = [
   { id: "ferro_carga", name: "Ferroviário – Carga", unit: "tkm", ef: 0.023, source: "GHG Protocol Tool" },
   { id: "hidro_carga", name: "Hidroviário – Carga", unit: "tkm", ef: 0.016, source: "GHG Protocol Tool" },
   { id: "aereo_carga", name: "Aéreo – Carga", unit: "tkm", ef: 0.602, source: "GHG Protocol Tool" },
-  { id: "aereo_domestico", name: "Aéreo – Passageiros (doméstico)", unit: "passageiro_km", ef: 0.000255, source: "DEFRA 2024" },
-  { id: "aereo_internacional", name: "Aéreo – Passageiros (internacional)", unit: "passageiro_km", ef: 0.000195, source: "DEFRA 2024" },
-  { id: "onibus_urbano", name: "Ônibus Urbano", unit: "passageiro_km", ef: 0.000089, source: "DEFRA 2024" },
-  { id: "onibus_interurbano", name: "Ônibus Interurbano", unit: "passageiro_km", ef: 0.000027, source: "DEFRA 2024" },
-  { id: "taxi_app", name: "Táxi / App (carro)", unit: "passageiro_km", ef: 0.000149, source: "DEFRA 2024" },
-  { id: "metro_trem", name: "Metrô / Trem Urbano", unit: "passageiro_km", ef: 0.000035, source: "DEFRA 2024" },
+  { id: "aereo_domestico", name: "Aéreo – Passageiros (doméstico)", unit: "passageiro_km", ef: 0.255, source: "DEFRA 2024" },
+  { id: "aereo_internacional", name: "Aéreo – Passageiros (internacional)", unit: "passageiro_km", ef: 0.195, source: "DEFRA 2024" },
+  { id: "onibus_urbano", name: "Ônibus Urbano", unit: "passageiro_km", ef: 0.089, source: "DEFRA 2024" },
+  { id: "onibus_interurbano", name: "Ônibus Interurbano", unit: "passageiro_km", ef: 0.027, source: "DEFRA 2024" },
+  { id: "taxi_app", name: "Táxi / App (carro)", unit: "passageiro_km", ef: 0.149, source: "DEFRA 2024" },
+  { id: "metro_trem", name: "Metrô / Trem Urbano", unit: "passageiro_km", ef: 0.035, source: "DEFRA 2024" },
 ];
 
 // ========== Tipos de resíduos para Escopo 3 Cat.5 ==========

@@ -10,18 +10,22 @@ import { Trash2, Plus, Flame, Calculator } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { type Fuel } from "@/data/fuelDatabase";
 import { useReferenceData } from "@/hooks/useReferenceData";
-import { EmissionSource, YEARS, DEFAULT_GWP } from "@/data/ghgData";
+import { EmissionSource, YEARS } from "@/data/ghgData";
+import { combustionSources } from "@/lib/emissionMath";
 import { useToast } from "@/hooks/use-toast";
 
 interface Props {
   sources: EmissionSource[];
-  onAddSource: (source: EmissionSource) => void;
+  onAddSource: (source: EmissionSource) => void | Promise<void>;
   onRemoveSource: (id: string) => void;
+  years?: number[];
 }
 
-export default function StationaryCombustionForm({ sources, onAddSource, onRemoveSource }: Props) {
+export default function StationaryCombustionForm({ sources, onAddSource, onRemoveSource, years: yearsProp }: Props) {
+  const formYears = (yearsProp && yearsProp.length > 0 ? yearsProp : YEARS).slice().sort((a, b) => a - b);
+  const latestYear = formYears[formYears.length - 1];
   const { toast } = useToast();
-  const { fuels: ALL_FUELS } = useReferenceData();
+  const { fuels: ALL_FUELS, gwp: GWP } = useReferenceData();
   const [open, setOpen] = useState(false);
   const [fuelId, setFuelId] = useState("");
   const [equipmentName, setEquipmentName] = useState("");
@@ -29,56 +33,44 @@ export default function StationaryCombustionForm({ sources, onAddSource, onRemov
   const [customEF, setCustomEF] = useState("");
   const [methodology, setMethodology] = useState("");
   const [yearData, setYearData] = useState<Record<number, string>>(
-    Object.fromEntries(YEARS.map(y => [y, ""]))
+    Object.fromEntries(formYears.map(y => [y, ""]))
   );
 
   const stationaryFuels = ALL_FUELS.filter(f => f.category !== "biomass" || true); // all fuels can be used
   const selectedFuel = stationaryFuels.find(f => f.id === fuelId);
-  const isBiomass = selectedFuel?.category === "biomass";
   const effectiveEF = customEF ? parseFloat(customEF) : (selectedFuel?.co2_ef || 0);
 
   const resetForm = () => {
     setFuelId(""); setEquipmentName(""); setDescription(""); setCustomEF("");
     setMethodology("");
-    setYearData(Object.fromEntries(YEARS.map(y => [y, ""])));
+    setYearData(Object.fromEntries(formYears.map(y => [y, ""])));
   };
 
-  const calcEmission = (ad: number, fuel: Fuel, ef: number) => {
-    const co2 = ad * ef / 1000;
-    const ch4 = ad * fuel.ch4_ef * DEFAULT_GWP.CH4 / 1000;
-    const n2o = ad * fuel.n2o_ef * DEFAULT_GWP.N2O / 1000;
-    return co2 + ch4 + n2o;
-  };
+  const build = (fuel: Fuel, activity: Record<number, number>) => combustionSources(fuel, {
+    categoryId: "combustao_estacionaria", name: equipmentName.trim() || fuel.name, description: description.trim(),
+    methodology: methodology || fuel.source, activity,
+    co2Factor: customEF ? parseFloat(customEF) : undefined, gwp: { CH4: GWP.CH4, N2O: GWP.N2O },
+  });
+  /** Emissão que entra no Escopo 1 (sem o CO₂ biogênico) para a prévia de um ano. */
+  const calcEmission = (ad: number, fuel: Fuel) =>
+    build(fuel, { 0: ad }).filter(x => !x.isBiomass).reduce((sum, x) => sum + x.years[0].emission, 0);
+  const calcBiogenic = (ad: number, fuel: Fuel) =>
+    build(fuel, { 0: ad }).filter(x => x.isBiomass).reduce((sum, x) => sum + x.years[0].emission, 0);
 
-  const handleSubmit = () => {
-    if (!equipmentName.trim() || !fuelId) {
+  const handleSubmit = async () => {
+    if (!equipmentName.trim() || !fuelId || !selectedFuel) {
       toast({ title: "Campos obrigatórios", description: "Preencha equipamento e combustível.", variant: "destructive" });
       return;
     }
-    const fuel = selectedFuel!;
-    const years: EmissionSource["years"] = {};
-    for (const y of YEARS) {
-      const ad = parseFloat(yearData[y] || "0");
-      years[y] = { activityData: ad, emission: calcEmission(ad, fuel, effectiveEF) };
-    }
+    const created = build(selectedFuel, Object.fromEntries(formYears.map(y => [y, parseFloat(yearData[y] || "0") || 0])));
+    for (const source of created) await onAddSource(source);
 
-    onAddSource({
-      id: crypto.randomUUID(),
-      scope: 1,
-      categoryId: "combustao_estacionaria",
-      source: equipmentName.trim(),
-      description: `${fuel.name}${description ? " – " + description.trim() : ""}`,
-      gas: isBiomass ? "CO2" : "CO2",
-      inputUnit: fuel.unit,
-      emissionFactor: effectiveEF,
-      emissionFactorUnit: `kgCO2/${fuel.unit}`,
-      gwp: 1,
-      years,
-      isBiomass,
-      methodology: methodology || fuel.source,
+    toast({
+      title: "Fonte adicionada",
+      description: created.some(x => x.isBiomass)
+        ? `${equipmentName}: o CO₂ biogênico foi lançado em uma fonte separada, fora dos totais.`
+        : `${equipmentName} cadastrado com sucesso.`,
     });
-
-    toast({ title: "Fonte adicionada", description: `${equipmentName} cadastrado com sucesso.` });
     resetForm();
     setOpen(false);
   };
@@ -155,9 +147,9 @@ export default function StationaryCombustionForm({ sources, onAddSource, onRemov
                   <Calculator className="h-4 w-4 text-primary shrink-0" />
                   <span>
                     <strong>CO₂:</strong> {effectiveEF} kg/{selectedFuel.unit} · 
-                    <strong> CH₄:</strong> {selectedFuel.ch4_ef} × GWP {DEFAULT_GWP.CH4} · 
-                    <strong> N₂O:</strong> {selectedFuel.n2o_ef} × GWP {DEFAULT_GWP.N2O}
-                    {isBiomass && <> · <Badge variant="outline" className="ml-1 text-xs">Biomassa</Badge></>}
+                    <strong> CH₄:</strong> {selectedFuel.ch4_ef} × GWP {GWP.CH4} · 
+                    <strong> N₂O:</strong> {selectedFuel.n2o_ef} × GWP {GWP.N2O}
+                    {!!selectedFuel.co2_biogenic && <> · <strong>CO₂ biogênico:</strong> {selectedFuel.co2_biogenic} kg/{selectedFuel.unit} <Badge variant="outline" className="ml-1 text-xs">fora dos totais</Badge></>}
                   </span>
                 </div>
               )}
@@ -170,18 +162,19 @@ export default function StationaryCombustionForm({ sources, onAddSource, onRemov
               <div className="space-y-2">
                 <Label>Consumo por Ano ({selectedFuel?.unit || "unidade"})</Label>
                 <div className="grid grid-cols-3 gap-3">
-                  {YEARS.map(y => (
+                  {formYears.map(y => (
                     <div key={y} className="space-y-1">
                       <Label className="text-xs text-muted-foreground">{y}</Label>
                       <Input
                         type="number" step="any"
-                        value={yearData[y]}
+                        value={yearData[y] || ""}
                         onChange={e => setYearData(prev => ({ ...prev, [y]: e.target.value }))}
                         placeholder="0"
                       />
                       {selectedFuel && yearData[y] && parseFloat(yearData[y]) > 0 && (
                         <p className="text-xs text-primary font-medium">
-                          = {calcEmission(parseFloat(yearData[y]), selectedFuel, effectiveEF).toFixed(2)} tCO₂e
+                          = {calcEmission(parseFloat(yearData[y]), selectedFuel).toFixed(2)} tCO₂e
+                          {!!selectedFuel.co2_biogenic && <span className="block font-normal text-muted-foreground">+ {calcBiogenic(parseFloat(yearData[y]), selectedFuel).toFixed(2)} t CO₂ biogênico</span>}
                         </p>
                       )}
                     </div>
@@ -213,9 +206,9 @@ export default function StationaryCombustionForm({ sources, onAddSource, onRemov
                 <div className="flex items-center gap-3">
                   <div className="text-right">
                     <p className="text-sm font-semibold tabular-nums">
-                      {(s.years[YEARS[2]]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e
+                      {(s.years[latestYear]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e
                     </p>
-                    <p className="text-xs text-muted-foreground">{YEARS[2]}</p>
+                    <p className="text-xs text-muted-foreground">{latestYear}</p>
                   </div>
                   <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemoveSource(s.id)}>
                     <Trash2 className="h-4 w-4" />

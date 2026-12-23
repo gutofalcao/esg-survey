@@ -89,7 +89,8 @@ export interface EmissionSource {
   gwp: number;
   years: Record<number, {
     activityData: number;
-    emission: number; // = activityData * emissionFactor * gwp (tCO2e)
+    emission: number; // tCO2e, calculada em src/lib/emissionMath.ts
+    emissionFactor?: number; // fator próprio do ano (ex.: SIN), quando difere do fator da fonte
   }>;
   isBiomass: boolean;
   methodology: string;

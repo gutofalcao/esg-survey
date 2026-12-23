@@ -25,3 +25,6 @@
 
 ## Entry & onboarding
 - `/` shows the public presentation page to visitors and the inventory to signed-in people; where a signed-in person without an open company goes (first-company setup vs. selector) and which post-sign-in return paths are accepted live in the pure src/lib/entryRoute.ts. Why: one tested rule keeps self-signup, invitations and super admins from landing on the wrong screen or following external redirects.
+
+## Emission math
+- Every emission value is computed by the pure, tested src/lib/emissionMath.ts, never inline in a form or table: the factor unit's mass prefix decides the kg→t conversion, a per-year factor stored in `years` wins over the source factor, and combustion splits biogenic CO₂ into its own source. Why: forms, inline edits, imports and period entries once disagreed by 1000×.

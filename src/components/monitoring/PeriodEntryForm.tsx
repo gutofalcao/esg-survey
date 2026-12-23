@@ -9,6 +9,7 @@ import { EmissionSource } from "@/data/ghgData";
 import { PeriodEntry, PeriodType, periodCount, periodLabel, MonthlyTarget, MONTH_LABELS } from "@/hooks/usePeriodMonitoring";
 import { Save, Send, Lock, Unlock, Trash2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { periodEmissionKg } from "@/lib/emissionMath";
 
 interface Props {
   year: number;
@@ -51,7 +52,7 @@ export default function PeriodEntryForm({ year, sources, entries, targets = [], 
       notes: existing?.notes ?? "",
     };
     const activity = parseFloat(d.activity);
-    const emission = d.emission === "" ? activity * source.emissionFactor * source.gwp : parseFloat(d.emission);
+    const emission = d.emission === "" ? periodEmissionKg(source, year, activity) : parseFloat(d.emission);
     if (isNaN(activity) || activity < 0) {
       toast({ title: "Informe um valor de atividade válido", variant: "destructive" });
       return;

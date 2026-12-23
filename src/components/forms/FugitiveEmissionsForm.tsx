@@ -11,27 +11,31 @@ import { type Refrigerant } from "@/data/fuelDatabase";
 import { useReferenceData } from "@/hooks/useReferenceData";
 import { EmissionSource, YEARS } from "@/data/ghgData";
 import { useToast } from "@/hooks/use-toast";
+import { emissionTonnes, refrigerantGas } from "@/lib/emissionMath";
 
 interface Props {
   sources: EmissionSource[];
   onAddSource: (source: EmissionSource) => void;
   onRemoveSource: (id: string) => void;
+  years?: number[];
 }
 
-export default function FugitiveEmissionsForm({ sources, onAddSource, onRemoveSource }: Props) {
+export default function FugitiveEmissionsForm({ sources, onAddSource, onRemoveSource, years: yearsProp }: Props) {
+  const formYears = (yearsProp && yearsProp.length > 0 ? yearsProp : YEARS).slice().sort((a, b) => a - b);
+  const latestYear = formYears[formYears.length - 1];
   const { toast } = useToast();
   const { refrigerants: REFRIGERANTS } = useReferenceData();
   const [open, setOpen] = useState(false);
   const [refrigerantId, setRefrigerantId] = useState("");
   const [equipmentName, setEquipmentName] = useState("");
   const [description, setDescription] = useState("");
-  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(YEARS.map(y => [y, ""])));
+  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(formYears.map(y => [y, ""])));
 
   const selected: Refrigerant | undefined = REFRIGERANTS.find(r => r.id === refrigerantId);
 
   const resetForm = () => {
     setRefrigerantId(""); setEquipmentName(""); setDescription("");
-    setYearData(Object.fromEntries(YEARS.map(y => [y, ""])));
+    setYearData(Object.fromEntries(formYears.map(y => [y, ""])));
   };
 
   const handleSubmit = () => {
@@ -41,17 +45,17 @@ export default function FugitiveEmissionsForm({ sources, onAddSource, onRemoveSo
     }
     const ref = selected!;
     const years: EmissionSource["years"] = {};
-    for (const y of YEARS) {
-      const ad = parseFloat(yearData[y] || "0");
-      years[y] = { activityData: ad, emission: (ad * ref.gwp) / 1000 };
+    const spec = { inputUnit: "kg", emissionFactor: 1, emissionFactorUnit: "kg/kg", gwp: ref.gwp };
+    for (const y of formYears) {
+      const ad = parseFloat(yearData[y] || "0") || 0;
+      years[y] = { activityData: ad, emission: emissionTonnes(ad, spec) };
     }
 
     onAddSource({
       id: crypto.randomUUID(), scope: 1, categoryId: "emissoes_fugitivas",
       source: equipmentName.trim(),
       description: `${ref.name}${description ? " – " + description.trim() : ""}`,
-      gas: "HFCs", inputUnit: "kg", emissionFactor: 1,
-      emissionFactorUnit: "kg/kg", gwp: ref.gwp, years, isBiomass: false,
+      gas: refrigerantGas(ref.name), ...spec, years, isBiomass: false,
       methodology: ref.source,
     });
     toast({ title: "Fonte adicionada" });
@@ -99,10 +103,10 @@ export default function FugitiveEmissionsForm({ sources, onAddSource, onRemoveSo
               <div className="space-y-2">
                 <Label>Recarga / Vazamento por Ano (kg)</Label>
                 <div className="grid grid-cols-3 gap-3">
-                  {YEARS.map(y => (
+                  {formYears.map(y => (
                     <div key={y} className="space-y-1">
                       <Label className="text-xs text-muted-foreground">{y}</Label>
-                      <Input type="number" step="any" value={yearData[y]} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
+                      <Input type="number" step="any" value={yearData[y] || ""} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
                       {selected && yearData[y] && parseFloat(yearData[y]) > 0 && (
                         <p className="text-xs text-primary font-medium">= {((parseFloat(yearData[y]) * selected.gwp) / 1000).toFixed(2)} tCO₂e</p>
                       )}
@@ -128,8 +132,8 @@ export default function FugitiveEmissionsForm({ sources, onAddSource, onRemoveSo
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="text-right">
-                    <p className="text-sm font-semibold tabular-nums">{(s.years[YEARS[2]]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
-                    <p className="text-xs text-muted-foreground">{YEARS[2]}</p>
+                    <p className="text-sm font-semibold tabular-nums">{(s.years[latestYear]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
+                    <p className="text-xs text-muted-foreground">{latestYear}</p>
                   </div>
                   <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemoveSource(s.id)}><Trash2 className="h-4 w-4" /></Button>
                 </div>

@@ -1,7 +1,8 @@
 import {
-  EmissionSource, GHGGas, GHG_GASES, DEFAULT_GWP, calculateEmission,
+  EmissionSource, GHGGas, GHG_GASES, DEFAULT_GWP,
   SCOPE1_CATEGORIES, SCOPE2_CATEGORIES, SCOPE3_CATEGORIES,
 } from "@/data/ghgData";
+import { emissionTonnes } from "@/lib/emissionMath";
 
 /** Cabeçalhos da aba "Importacao" da planilha modelo (ordem de exibição). */
 export const IMPORT_HEADERS = [
@@ -67,7 +68,7 @@ const get = (row: Record<string, unknown>, header: string): unknown => {
 /**
  * Converte as linhas da planilha em fontes de emissão. Cada linha é uma fonte × ano;
  * linhas com mesma fonte/categoria/gás/fator são agrupadas em uma única fonte com vários anos.
- * Emissão = (Dado de atividade × FE × GWP) / 1000, em tCO₂e.
+ * Emissão em tCO₂e: fator em kg é dividido por 1000; fator em t (ex.: tCO2/MWh) não; dado já em tCO2e é repetido.
  */
 export function parseImportRows(
   rows: Record<string, unknown>[],
@@ -122,7 +123,7 @@ export function parseImportRows(
       groups.set(key, src);
     }
     if (src.years[year]) return fail(`Ano ${year} repetido para a fonte "${source}".`);
-    src.years[year] = { activityData: activity, emission: calculateEmission(activity, ef, gwp) };
+    src.years[year] = { activityData: activity, emission: emissionTonnes(activity, src) };
   });
 
   return { sources: [...groups.values()], errors, rowsRead };

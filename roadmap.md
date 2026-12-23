@@ -33,3 +33,14 @@
 - [ ] Implementar checkout por inventário e confirmação automática de pagamento (após ativação e criação dos produtos).
 - [x] Identificar claramente os campos pendentes do fornecedor nas minutas legais, sem preencher dados fictícios.
 - [ ] Completar os dados reais do fornecedor: razão social, nome fantasia, CNPJ, endereço, contatos, encarregado de dados e foro.
+
+# Correções do diagnóstico pré-lançamento
+- [x] Unificar o cálculo de emissões respeitando a unidade do fator (kg ou t) e o dado direto em tCO₂e, na tabela, nos formulários, na importação e nos lançamentos periódicos.
+- [x] Separar o CO₂ biogênico da combustão e manter CH₄ e N₂O no Escopo 1; usar o GWP mantido no painel de administração.
+- [x] Usar os anos do inventário da empresa na tabela e nos formulários de combustão e fugitivas.
+- [x] Corrigir os fatores auxiliares de transporte (kg) e resíduos (t) e remover o fator padrão silencioso do SIN.
+- [ ] Conferir os fatores anuais do SIN e dos combustíveis com as publicações oficiais (aguardando a planilha do MCTI/PBGHGP).
+- [ ] Reporte duplo do Escopo 2 (localização e mercado) lado a lado.
+- [ ] Aceite explícito dos Termos no acesso com Google.
+- [ ] Substituir a exclusão definitiva de empresa no Super Admin por cancelamento.
+- [ ] Controle da vigência de 18 meses por inventário e envio automático de convites por e-mail.

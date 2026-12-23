@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { useReferenceData } from "@/hooks/useReferenceData";
 import { EmissionSource, YEARS } from "@/data/ghgData";
 import { useToast } from "@/hooks/use-toast";
+import { emissionTonnes } from "@/lib/emissionMath";
 
 interface Props {
   sources: EmissionSource[];
@@ -31,10 +32,11 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
   const [customEF, setCustomEF] = useState("");
   const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(formYears.map(y => [y, ""])));
 
-  const getEF = (year: number) => {
-    if (approach === "mercado_livre" && customEF) return parseFloat(customEF);
-    if (customEF) return parseFloat(customEF);
-    return sinFactors[year] || 0.0700;
+  // Fator informado vale para todos os anos; sem ele, usa-se o fator do SIN do ano, quando publicado
+  const getEF = (year: number): number | null => {
+    if (customEF !== "" && Number.isFinite(parseFloat(customEF))) return parseFloat(customEF);
+    if (approach === "grid" && typeof sinFactors[year] === "number") return sinFactors[year];
+    return null;
   };
 
   const resetForm = () => {
@@ -47,11 +49,24 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
       toast({ title: "Campos obrigatórios", description: "Preencha o nome da unidade.", variant: "destructive" });
       return;
     }
+    const missing = formYears.filter(y => (parseFloat(yearData[y] || "0") || 0) > 0 && getEF(y) === null);
+    if (missing.length) {
+      toast({
+        title: "Fator de emissão não informado",
+        description: approach === "grid"
+          ? `Não há fator do SIN cadastrado para ${missing.join(", ")}. Informe o fator de emissão para lançar esses anos.`
+          : "Informe o fator de emissão do contrato ou certificado (zero para energia 100% renovável com I-REC).",
+        variant: "destructive",
+      });
+      return;
+    }
+    const sourceFactor = [...formYears].reverse().map(getEF).find(f => f !== null) ?? 0;
     const years: EmissionSource["years"] = {};
     for (const y of formYears) {
-      const ad = parseFloat(yearData[y] || "0");
-      const ef = getEF(y);
-      years[y] = { activityData: ad, emission: ad * ef };
+      const ad = parseFloat(yearData[y] || "0") || 0;
+      const emissionFactor = getEF(y) ?? sourceFactor;
+      // O fator de cada ano fica gravado com o lançamento, para que edições futuras não troquem o fator de anos anteriores
+      years[y] = { activityData: ad, emission: emissionTonnes(ad, { inputUnit: "MWh", emissionFactor, emissionFactorUnit: "tCO2/MWh", gwp: 1 }), emissionFactor };
     }
 
     onAddSource({
@@ -59,7 +74,7 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
       categoryId: approach === "grid" ? "eletricidade_grid" : "eletricidade_mercado_livre",
       source: facilityName.trim(),
       description: `${approach === "grid" ? "SIN/Grid" : "Mercado Livre"}${description ? " – " + description.trim() : ""}`,
-      gas: "CO2", inputUnit: "MWh", emissionFactor: getEF(latestYear),
+      gas: "CO2", inputUnit: "MWh", emissionFactor: sourceFactor,
       emissionFactorUnit: "tCO2/MWh", gwp: 1, years, isBiomass: false,
       methodology: approach === "grid" ? "MCTI - Fator Médio SIN" : "Certificado de Energia Renovável / Contrato",
     });
@@ -131,9 +146,9 @@ export default function ElectricityForm({ sources, onAddSource, onRemoveSource, 
                     const ef = getEF(y);
                     return (
                       <div key={y} className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">{y} (FE: {ef.toFixed(4)})</Label>
+                        <Label className="text-xs text-muted-foreground">{y} (FE: {ef === null ? "informe o fator" : ef.toFixed(4)})</Label>
                         <Input type="number" step="any" value={yearData[y] || ""} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
-                        {yearData[y] && parseFloat(yearData[y]) > 0 && (
+                        {yearData[y] && parseFloat(yearData[y]) > 0 && ef !== null && (
                           <p className="text-xs text-primary font-medium">= {(parseFloat(yearData[y]) * ef).toFixed(2)} tCO₂e</p>
                         )}
                       </div>

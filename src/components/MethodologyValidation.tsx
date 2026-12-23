@@ -35,7 +35,7 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
             <li><strong>Anos do inventário:</strong> {years.join(", ") || "—"}.</li>
             <li><strong>Gases reportados:</strong> CO₂, CH₄, N₂O, HFCs, PFCs, SF₆ e NF₃ (7 gases do Protocolo de Quioto).</li>
             <li><strong>Métricas de GWP:</strong> AR5 do IPCC (horizonte de 100 anos).</li>
-            <li><strong>Emissões de CO₂ biogênico</strong> (queima de biomassa) são reportadas <em>separadamente</em>, fora dos totais de Escopos 1, 2 e 3.</li>
+            <li><strong>Emissões de CO₂ biogênico</strong> (queima de biomassa) são reportadas <em>separadamente</em>, fora dos totais de Escopos 1, 2 e 3. O CH₄ e o N₂O da mesma queima entram no Escopo 1.</li>
             <li><strong>Escopo 2:</strong> abordagem <em>location-based</em> (fator médio do SIN/MCTI) e/ou <em>market-based</em> quando há contratos específicos (mercado livre, I-REC).</li>
             <li><strong>Unidade de reporte:</strong> tCO₂e (toneladas de CO₂ equivalente).</li>
           </ul>
@@ -53,6 +53,9 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
           <div className="rounded-lg border bg-muted/40 p-4 font-mono text-center">
             Emissão (tCO₂e) = (Dado de Atividade × Fator de Emissão × GWP) ÷ 1000
           </div>
+          <p className="text-xs text-muted-foreground">
+            A divisão por 1000 converte fatores expressos em kg. Fatores expressos em toneladas (por exemplo, tCO₂/MWh) não são divididos, e dados lançados diretamente em tCO₂e entram sem conversão.
+          </p>
           <div className="grid md:grid-cols-2 gap-3">
             <div className="rounded-md border p-3">
               <p className="font-semibold mb-1">Total por Escopo</p>

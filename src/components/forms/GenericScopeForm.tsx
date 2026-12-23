@@ -8,7 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Trash2, Plus, Calculator } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { TRANSPORT_MODES, WASTE_TYPES } from "@/data/fuelDatabase";
-import { EmissionSource, YEARS, GHG_GASES, DEFAULT_GWP, INPUT_UNITS, calculateEmission, type GHGGas } from "@/data/ghgData";
+import { EmissionSource, YEARS, GHG_GASES, INPUT_UNITS, type GHGGas } from "@/data/ghgData";
+import { emissionTonnes, type FactorMass } from "@/lib/emissionMath";
+import { useReferenceData } from "@/hooks/useReferenceData";
 import { useToast } from "@/hooks/use-toast";
 import { type LucideIcon } from "lucide-react";
 
@@ -42,6 +44,7 @@ export default function GenericScopeForm({
   const [gas, setGas] = useState<GHGGas>("CO2");
   const [inputUnit, setInputUnit] = useState("tCO2e");
   const [emissionFactor, setEmissionFactor] = useState("1");
+  const [mass, setMass] = useState<FactorMass>("kg");
   const [methodology, setMethodology] = useState("");
   const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(formYears.map(y => [y, ""])));
 
@@ -49,12 +52,16 @@ export default function GenericScopeForm({
   const [selectedTransport, setSelectedTransport] = useState("");
   const [selectedWaste, setSelectedWaste] = useState("");
 
-  const gwp = DEFAULT_GWP[gas] || 1;
+  const { getGwp } = useReferenceData();
+  const gwp = getGwp(gas);
   const ef = parseFloat(emissionFactor) || 0;
+  // Fator em massa do próprio gás quando há GWP a aplicar; em CO₂e quando o gás é CO₂
+  const factorUnit = `${mass}${gwp === 1 ? "CO2e" : gas}/${inputUnit}`;
+  const spec = { inputUnit, emissionFactor: ef, emissionFactorUnit: factorUnit, gwp };
 
   const resetForm = () => {
     setSourceName(""); setSourceDesc(""); setGas("CO2"); setInputUnit("tCO2e");
-    setEmissionFactor("1"); setMethodology(""); setSelectedTransport(""); setSelectedWaste("");
+    setEmissionFactor("1"); setMass("kg"); setMethodology(""); setSelectedTransport(""); setSelectedWaste("");
     setYearData(Object.fromEntries(formYears.map(y => [y, ""])));
   };
 
@@ -64,6 +71,7 @@ export default function GenericScopeForm({
     setSelectedTransport(id);
     setSourceName(prev => prev || t.name);
     setInputUnit(t.unit);
+    setMass("kg");
     setEmissionFactor(String(t.ef));
     setMethodology(t.source);
   };
@@ -74,6 +82,7 @@ export default function GenericScopeForm({
     setSelectedWaste(id);
     setSourceName(prev => prev || `${w.name} – ${w.treatment}`);
     setInputUnit("t");
+    setMass("t");
     setEmissionFactor(String(w.ef));
     setMethodology(w.source);
   };
@@ -85,13 +94,13 @@ export default function GenericScopeForm({
     }
     const years: EmissionSource["years"] = {};
     for (const y of formYears) {
-      const ad = parseFloat(yearData[y] || "0");
-      years[y] = { activityData: ad, emission: inputUnit === "tCO2e" ? ad : calculateEmission(ad, ef, gwp) };
+      const ad = parseFloat(yearData[y] || "0") || 0;
+      years[y] = { activityData: ad, emission: emissionTonnes(ad, spec) };
     }
     onAddSource({
       id: crypto.randomUUID(), scope, categoryId, source: sourceName.trim(),
       description: sourceDesc.trim(), gas, inputUnit, emissionFactor: ef,
-      emissionFactorUnit: `kgCO2e/${inputUnit}`, gwp, years, isBiomass: false,
+      emissionFactorUnit: factorUnit, gwp, years, isBiomass: false,
       methodology: methodology || "Informado pelo usuário",
     });
     toast({ title: "Fonte adicionada" });
@@ -120,7 +129,7 @@ export default function GenericScopeForm({
                   <Select value={selectedTransport} onValueChange={applyTransport}>
                     <SelectTrigger><SelectValue placeholder="Selecione para preencher automaticamente..." /></SelectTrigger>
                     <SelectContent>
-                      {TRANSPORT_MODES.map(t => <SelectItem key={t.id} value={t.id}>{t.name} ({t.ef} kgCO₂e/{t.unit})</SelectItem>)}
+                      {TRANSPORT_MODES.map(t => <SelectItem key={t.id} value={t.id}>{t.name} ({t.ef} kgCO₂e/{t.unit === "passageiro_km" ? "passageiro-km" : t.unit})</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
@@ -160,14 +169,23 @@ export default function GenericScopeForm({
                 </div>
                 <div className="space-y-2">
                   <Label>Fator de Emissão</Label>
-                  <Input type="number" step="any" value={emissionFactor} onChange={e => setEmissionFactor(e.target.value)} />
+                  <Input type="number" step="any" value={emissionFactor} onChange={e => setEmissionFactor(e.target.value)} disabled={inputUnit === "tCO2e"} />
+                  {inputUnit !== "tCO2e" && (
+                    <Select value={mass} onValueChange={v => setMass(v as FactorMass)}>
+                      <SelectTrigger aria-label="Unidade de massa do fator"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="kg">em kg por unidade</SelectItem>
+                        <SelectItem value="t">em t por unidade</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
               </div>
 
               {inputUnit !== "tCO2e" && (
                 <div className="flex items-center gap-2 p-3 rounded-lg bg-muted text-xs">
                   <Calculator className="h-4 w-4 text-primary shrink-0" />
-                  <span>Emissão = Dado × {emissionFactor || "FE"} × {gwp} ÷ 1000</span>
+                  <span>Emissão (tCO₂e) = Dado × {emissionFactor || "FE"} {factorUnit} × GWP {gwp}{mass === "kg" ? " ÷ 1000" : ""}</span>
                 </div>
               )}
 
@@ -181,7 +199,7 @@ export default function GenericScopeForm({
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {formYears.map(y => {
                     const ad = parseFloat(yearData[y] || "0");
-                    const em = inputUnit === "tCO2e" ? ad : calculateEmission(ad, ef, gwp);
+                    const em = emissionTonnes(ad, spec);
                     return (
                       <div key={y} className="space-y-1">
                         <Label className="text-xs text-muted-foreground">{y}</Label>
