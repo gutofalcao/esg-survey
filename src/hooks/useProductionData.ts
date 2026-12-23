@@ -16,6 +16,7 @@ export function useProductionData() {
   const { currentOrgId } = useOrganization();
   const [production, setProduction] = useState<ProductionRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     if (!currentOrgId) {
@@ -35,7 +36,10 @@ export function useProductionData() {
       if (cancelled) return;
       if (error) {
         console.error("Error loading production data:", error);
+        setProduction([]);
+        setLoadError(true);
       } else if (data) {
+        setLoadError(false);
         setProduction(data as ProductionRecord[]);
       }
       setLoading(false);
@@ -44,8 +48,8 @@ export function useProductionData() {
     return () => { cancelled = true; };
   }, [currentOrgId]);
 
-  const upsertProduction = useCallback(async (record: Omit<ProductionRecord, "id"> & { id?: string }) => {
-    if (!currentOrgId) return;
+  const upsertProduction = useCallback(async (record: Omit<ProductionRecord, "id"> & { id?: string }): Promise<boolean> => {
+    if (!currentOrgId) return false;
     const { data, error } = await supabase
       .from("production_data")
       .upsert(
@@ -60,33 +64,23 @@ export function useProductionData() {
         { onConflict: "organization_id,year" }
       )
       .select();
-    if (error) {
-      toast({ title: "Erro ao salvar dados de produção", variant: "destructive" });
-      return;
+    if (error || !data.length) {
+      toast({ title: "Não foi possível salvar a produção", description: "Confira sua permissão e tente novamente.", variant: "destructive" });
+      return false;
     }
-    if (data) {
-      setProduction(prev => {
-        const updated = [...prev];
-        const idx = updated.findIndex(p => p.year === record.year);
-        if (idx >= 0) {
-          updated[idx] = data[0] as ProductionRecord;
-        } else {
-          updated.push(data[0] as ProductionRecord);
-          updated.sort((a, b) => a.year - b.year);
-        }
-        return updated;
-      });
-    }
+    setProduction(prev => [...prev.filter(p => p.year !== record.year), data[0]].sort((a, b) => a.year - b.year));
+    return true;
   }, [currentOrgId]);
 
-  const removeProduction = useCallback(async (id: string) => {
-    const { error } = await supabase.from("production_data").update(await cancelStamp()).eq("id", id);
-    if (error) {
-      toast({ title: "Erro ao cancelar dados de produção", variant: "destructive" });
-      return;
+  const removeProduction = useCallback(async (id: string): Promise<boolean> => {
+    const { data, error } = await supabase.from("production_data").update(await cancelStamp()).eq("id", id).select("id");
+    if (error || !data.length) {
+      toast({ title: "Não foi possível cancelar a produção", variant: "destructive" });
+      return false;
     }
     setProduction(prev => prev.filter(p => p.id !== id));
+    return true;
   }, []);
 
-  return { production, loading, upsertProduction, removeProduction };
+  return { production, loading, loadError, upsertProduction, removeProduction };
 }

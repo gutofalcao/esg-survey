@@ -1,56 +1,68 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
-import { useOrganization } from "@/contexts/OrganizationContext";
+import { CheckCircle2, Mail, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useOrganization, type OrgRole } from "@/contexts/OrganizationContext";
 import { toast } from "@/hooks/use-toast";
-import { Mail, CheckCircle2, XCircle } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { inviteStatus } from "@/lib/invitations";
+import { ROLE_LABELS } from "@/lib/roles";
+
+interface Invitation { email: string; role: OrgRole; expires_at: string; company: string | null }
+
+const CLOSED_MESSAGES = {
+  aceito: "Este convite já foi usado. Se o acesso não aparecer, peça um novo convite.",
+  revogado: "Este convite foi revogado. Peça um novo a quem administra a empresa.",
+  expirado: "Este convite expirou. Peça um novo a quem administra a empresa.",
+};
 
 export default function AcceptInvite() {
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
-  const { session, refreshOrgs, setCurrentOrg } = useOrganization();
-  const [status, setStatus] = useState<"loading" | "ready" | "accepted" | "error">("loading");
-  const [error, setError] = useState<string>("");
-  const [invitation, setInvitation] = useState<any>(null);
+  const { session, loading, refreshOrgs, setCurrentOrg, signOut } = useOrganization();
+  const [invitation, setInvitation] = useState<Invitation | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [accepting, setAccepting] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const userId = session?.user.id;
+  const signInPath = `/auth?redirect=${encodeURIComponent(`/invite/${token}`)}`;
 
   useEffect(() => {
-    async function loadInvite() {
-      if (!token) { setStatus("error"); setError("Token inválido"); return; }
-      // Anyone can read their own invite via RLS (policy uses jwt email match) — but for unauth we use a separate select that may fail without session
-      if (!session) {
-        setStatus("ready"); // will prompt login
-        return;
-      }
-      const { data, error } = await supabase
-        .from("organization_invitations")
-        .select("id, email, role, expires_at, accepted_at, organizations!inner(name)")
-        .eq("token", token)
-        .maybeSingle();
-      if (error || !data) {
-        setStatus("error");
-        setError("Convite não encontrado ou seu e-mail logado não corresponde ao convite.");
-        return;
-      }
-      setInvitation(data);
-      setStatus("ready");
-    }
-    loadInvite();
-  }, [token, session]);
+    if (!token || !userId) return;
+    let cancelled = false;
+    (async () => {
+      // O nome da empresa vem por função própria: quem ainda não é membro não enxerga a empresa.
+      const [invite, company] = await Promise.all([
+        supabase.from("organization_invitations").select("email, role, expires_at, accepted_at, revoked_at").eq("token", token).maybeSingle(),
+        supabase.rpc("invitation_company_name", { _token: token }),
+      ]);
+      if (cancelled) return;
+      if (invite.error) { setError("Não foi possível verificar o convite. Recarregue a página."); return; }
+      if (!invite.data) { setError("Convite não encontrado para esta conta. Entre com o mesmo e-mail que recebeu o convite."); return; }
+      const status = inviteStatus(invite.data);
+      if (status !== "pendente") { setError(CLOSED_MESSAGES[status]); return; }
+      setError(null);
+      setInvitation({ email: invite.data.email, role: invite.data.role, expires_at: invite.data.expires_at, company: company.data ?? null });
+    })();
+    return () => { cancelled = true; };
+  }, [token, userId]);
 
   const handleAccept = async () => {
     if (!token) return;
-    const { data, error } = await supabase.rpc("accept_invitation", { _token: token });
-    if (error) {
-      toast({ title: "Erro ao aceitar convite", description: error.message, variant: "destructive" });
+    setAccepting(true);
+    const { data, error: failure } = await supabase.rpc("accept_invitation", { _token: token });
+    if (failure) {
+      setAccepting(false);
+      // As recusas da função já vêm em português; as demais são falhas técnicas.
+      toast({ title: "Convite não aceito", description: failure.code === "P0001" ? failure.message : "Tente novamente em instantes.", variant: "destructive" });
       return;
     }
-    toast({ title: "Convite aceito!", description: "Você agora faz parte da empresa." });
-    setStatus("accepted");
+    setAccepted(true);
+    setCurrentOrg(data);
     await refreshOrgs();
-    if (data) setCurrentOrg(data as string);
-    setTimeout(() => navigate("/", { replace: true }), 1200);
+    toast({ title: "Convite aceito", description: "Você agora faz parte da empresa." });
+    navigate("/", { replace: true });
   };
 
   return (
@@ -60,43 +72,40 @@ export default function AcceptInvite() {
           <div className="inline-flex h-12 w-12 rounded-lg bg-primary items-center justify-center mb-2 mx-auto">
             <Mail className="h-6 w-6 text-primary-foreground" />
           </div>
-          <CardTitle>Convite para Empresa</CardTitle>
+          <CardTitle>Convite para empresa</CardTitle>
           <CardDescription>
-            {!session ? "Faça login para aceitar o convite" : invitation ? `Você foi convidado para ${invitation.organizations.name}` : "Verificando convite..."}
+            {loading ? "Verificando convite…" : !session ? "Entre ou crie sua conta com o e-mail que recebeu o convite"
+              : invitation ? `Você foi convidado para ${invitation.company ?? "acompanhar o inventário de uma empresa"}` : error ? "Convite indisponível" : "Verificando convite…"}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {status === "error" && (
-            <div className="text-center space-y-3">
+          {!loading && !session && (
+            <div className="grid gap-2">
+              <Button className="w-full" onClick={() => navigate(signInPath)}>Entrar para aceitar</Button>
+              <Button variant="outline" className="w-full" onClick={() => navigate(`${signInPath}&modo=cadastro`)}>Criar minha conta</Button>
+            </div>
+          )}
+          {session && error && !accepted && (
+            <div role="alert" className="text-center space-y-3">
               <XCircle className="h-10 w-10 text-destructive mx-auto" />
-              <p className="text-sm text-destructive">{error}</p>
-              <Button variant="outline" onClick={() => navigate("/")}>Ir para o início</Button>
-            </div>
-          )}
-
-          {status === "ready" && !session && (
-            <Button className="w-full" onClick={() => navigate(`/auth?redirect=/invite/${token}`)}>
-              Fazer login para aceitar
-            </Button>
-          )}
-
-          {status === "ready" && session && invitation && (
-            <div className="space-y-3">
-              <div className="text-sm space-y-1 bg-muted/40 rounded-lg p-3">
-                <div><span className="text-muted-foreground">E-mail:</span> {invitation.email}</div>
-                <div><span className="text-muted-foreground">Papel:</span> {invitation.role}</div>
-                <div><span className="text-muted-foreground">Expira em:</span> {new Date(invitation.expires_at).toLocaleDateString("pt-BR")}</div>
+              <p className="text-sm">{error}</p>
+              <p className="text-xs text-muted-foreground">Conta aberta: {session.user.email}</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button variant="outline" onClick={() => navigate("/")}>Ir para o início</Button>
+                <Button variant="outline" onClick={async () => { await signOut(); navigate(signInPath); }}>Entrar com outra conta</Button>
               </div>
-              <Button className="w-full gap-2" onClick={handleAccept}>
-                <CheckCircle2 className="h-4 w-4" />Aceitar convite
-              </Button>
             </div>
           )}
-
-          {status === "accepted" && (
-            <div className="text-center space-y-2">
-              <CheckCircle2 className="h-10 w-10 text-primary mx-auto" />
-              <p className="text-sm">Convite aceito! Redirecionando...</p>
+          {session && invitation && !error && (
+            <div className="space-y-3">
+              <dl className="text-sm space-y-1 bg-muted/40 rounded-lg p-3">
+                <div><dt className="inline text-muted-foreground">E-mail: </dt><dd className="inline">{invitation.email}</dd></div>
+                <div><dt className="inline text-muted-foreground">Papel: </dt><dd className="inline">{ROLE_LABELS[invitation.role]}</dd></div>
+                <div><dt className="inline text-muted-foreground">Expira em: </dt><dd className="inline">{new Date(invitation.expires_at).toLocaleDateString("pt-BR")}</dd></div>
+              </dl>
+              <Button className="w-full gap-2" disabled={accepting} onClick={handleAccept}>
+                <CheckCircle2 className="h-4 w-4" />{accepting ? "Aceitando…" : "Aceitar convite"}
+              </Button>
             </div>
           )}
         </CardContent>

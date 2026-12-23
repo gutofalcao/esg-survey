@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import EmissionsSummary from "@/components/EmissionsSummary";
@@ -28,67 +28,87 @@ import { useInventoryData } from "@/hooks/useInventoryData";
 import { useProductionData } from "@/hooks/useProductionData";
 import { usePeriodMonitoring } from "@/hooks/usePeriodMonitoring";
 import { supabase } from "@/integrations/supabase/client";
-import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award, CalendarClock, FileSpreadsheet, FlaskConical } from "lucide-react";
+import { Leaf, Factory, Cog, TreePine, Shovel, Zap, Truck, ShoppingCart, Package, Trash2, Plane, Users, Building, ArrowDown, ArrowUp, Recycle, BarChart3, DollarSign, FileDown, Award, CalendarClock, FileSpreadsheet, FlaskConical, Flame } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { exportInventoryPdf } from "@/utils/exportPdf";
-import { PdfPreviewDialog } from "@/components/PdfPreviewDialog";
 import OrgSwitcher from "@/components/OrgSwitcher";
-import ImportSpreadsheetDialog from "@/components/ImportSpreadsheetDialog";
+import LoadError from "@/components/LoadError";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { CONSOLIDATION_LABELS } from "@/data/ghgData";
+import { todayIso } from "@/lib/dates";
+import { latestYearWithData } from "@/lib/inventoryYears";
+
+const ImportSpreadsheetDialog = lazy(() => import("@/components/ImportSpreadsheetDialog"));
+const PdfPreviewDialog = lazy(() => import("@/components/PdfPreviewDialog").then(module => ({ default: module.PdfPreviewDialog })));
+
+const TABS = [
+  ["overview", "Visão Geral"], ["scope1", "Escopo 1"], ["scope2", "Escopo 2"], ["scope3", "Escopo 3"], ["inventory", "Inventário"],
+  ["monitoring", "Monitoramento"], ["performance", "Desempenho"], ["ecovadis", "EcoVadis"], ["targets", "Metas & Ações"],
+  ["validation", "Validação"], ["company", "Organização"],
+] as const;
 
 const Index = () => {
   const navigate = useNavigate();
   const {
-    sources, actions, targets, companyInfo, loading,
-    addSource, updateSource, removeSource,
+    sources, actions, targets, companyInfo, loading, loadError, reload,
+    addSource, updateSource, removeSource, updateFrequency,
     addAction, updateAction, removeAction,
     addTarget, updateTarget, removeTarget,
     saveCompanyInfo,
   } = useInventoryData();
 
-  const { production, upsertProduction, removeProduction } = useProductionData();
+  const { production, loading: productionLoading, loadError: productionError, upsertProduction, removeProduction } = useProductionData();
 
   const currentYear = new Date().getFullYear();
-  const [monitoringYear, setMonitoringYear] = useState<number>(currentYear);
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const { canWrite } = useOrganization();
-  const monitoring = usePeriodMonitoring(monitoringYear);
-
   const orgYears = companyInfo.inventoryYears && companyInfo.inventoryYears.length > 0
     ? [...companyInfo.inventoryYears].sort((a, b) => a - b)
     : undefined;
 
-  const [overviewYear, setOverviewYear] = useState<number | undefined>(undefined);
-  useEffect(() => {
-    if (orgYears && orgYears.length > 0 && (overviewYear === undefined || !orgYears.includes(overviewYear))) {
-      setOverviewYear(orgYears[orgYears.length - 1]);
-    }
-  }, [orgYears, overviewYear]);
+  const monitoringYears = orgYears ?? [currentYear - 1, currentYear];
+  const [chosenMonitoringYear, setMonitoringYear] = useState<number>(currentYear);
+  const monitoringYear = monitoringYears.includes(chosenMonitoringYear) ? chosenMonitoringYear : monitoringYears[monitoringYears.length - 1];
+  const monitoring = usePeriodMonitoring(monitoringYear);
+
+  const [chosenYear, setOverviewYear] = useState<number | undefined>(undefined);
+  // Abre no último ano com lançamentos: na virada do ano, o ano novo ainda está vazio.
+  const overviewYear = chosenYear !== undefined && orgYears?.includes(chosenYear) ? chosenYear
+    : latestYearWithData(sources, orgYears) ?? orgYears?.[orgYears.length - 1];
 
   const formProps = { sources, onAddSource: addSource, onRemoveSource: removeSource, years: orgYears };
 
   const { currentOrgId } = useOrganization();
-  const [hasValidCertificate, setHasValidCertificate] = useState(false);
   const [certificates, setCertificates] = useState<Array<{file_name: string; certificate_type: string; issuing_body: string; issue_date: string | null; expiry_date: string | null}>>([]);
-  useEffect(() => {
-    if (!currentOrgId) { setCertificates([]); setHasValidCertificate(false); return; }
-    const fetchCerts = async () => {
-      const today = new Date().toISOString().split("T")[0];
-      const { data } = await supabase
-        .from("verification_certificates")
-        .select("id, file_name, certificate_type, issuing_body, issue_date, expiry_date")
-        .eq("organization_id", currentOrgId)
-        .order("created_at", { ascending: false });
-      if (data) {
-        setCertificates(data);
-        const hasValid = data.some(c => !c.expiry_date || c.expiry_date >= today);
-        setHasValidCertificate(hasValid);
-      }
-    };
-    fetchCerts();
+  const loadCertificates = useCallback(async (isCancelled: () => boolean = () => false) => {
+    if (!currentOrgId) { setCertificates([]); return; }
+    const { data, error } = await supabase
+      .from("verification_certificates")
+      .select("id, file_name, certificate_type, issuing_body, issue_date, expiry_date")
+      .eq("organization_id", currentOrgId)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false });
+    if (isCancelled()) return;
+    if (error) console.error("Error loading certificates:", error);
+    setCertificates(data ?? []);
   }, [currentOrgId]);
-  if (loading) {
+  useEffect(() => {
+    let cancelled = false;
+    loadCertificates(() => cancelled);
+    return () => { cancelled = true; };
+  }, [loadCertificates]);
+  const hasValidCertificate = certificates.some(c => !c.expiry_date || c.expiry_date >= todayIso());
+
+  // Só recria o PDF quando o conteúdo muda, e não a cada interação com a tela.
+  const companyKey = JSON.stringify(companyInfo);
+  const pdfData = useMemo(() => ({ sources, actions, targets, companyInfo: JSON.parse(companyKey) as typeof companyInfo, production, certificates }),
+    [sources, actions, targets, companyKey, production, certificates]);
+
+  if (loadError || productionError) {
+    return <LoadError title="Não foi possível carregar o inventário" description="Seus dados continuam salvos. Verifique a conexão e tente novamente."
+      onRetry={() => productionError ? window.location.reload() : reload()} />;
+  }
+  if (loading || productionLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center space-y-3">
@@ -105,8 +125,8 @@ const Index = () => {
     <div className="min-h-screen bg-background">
       <Tabs defaultValue="overview" className="space-y-6">
         <header className="border-b bg-card sticky top-0 z-20 shadow-sm">
-          <div className="container flex items-center justify-between py-3 gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="container flex flex-wrap items-center justify-between py-3 gap-x-3 gap-y-2">
+            <div className="flex items-center gap-3 min-w-0 basis-full sm:basis-0 sm:flex-1">
               <div className="h-9 w-9 rounded-lg bg-primary flex items-center justify-center shrink-0">
                 <Leaf className="h-5 w-5 text-primary-foreground" />
               </div>
@@ -115,7 +135,7 @@ const Index = () => {
                   {companyInfo.name || "Inventário GEE"}
                 </h1>
                 <p className="text-xs text-muted-foreground truncate">
-                  Protocolo GHG · Corporate Standard · {companyInfo.consolidationApproach === "controle_operacional" ? "Controle Operacional" : companyInfo.consolidationApproach === "controle_financeiro" ? "Controle Financeiro" : "Participação Societária"}
+                  Protocolo GHG · Corporate Standard · {CONSOLIDATION_LABELS[companyInfo.consolidationApproach]}
                 </p>
               </div>
             </div>
@@ -128,7 +148,7 @@ const Index = () => {
                 <span className="hidden sm:inline sm:ml-2">Demonstração</span>
               </Button>
               {canWrite && (
-                <Button variant="outline" size="sm" className="gap-2" onClick={() => setImportOpen(true)}>
+                <Button variant="outline" size="sm" className="gap-2" aria-label="Importar Excel" title="Importar Excel" onClick={() => setImportOpen(true)}>
                   <FileSpreadsheet className="h-4 w-4" />
                   <span className="hidden sm:inline">Importar Excel</span>
                 </Button>
@@ -137,6 +157,8 @@ const Index = () => {
                 variant="outline"
                 size="sm"
                 className="gap-2"
+                aria-label="Exportar PDF"
+                title="Exportar PDF"
                 onClick={() => setPdfPreviewOpen(true)}
               >
                 <FileDown className="h-4 w-4" />
@@ -147,18 +169,8 @@ const Index = () => {
           </div>
           <div className="border-t bg-card">
             <div className="container py-1.5">
-              <TabsList className="h-auto w-full gap-0.5 p-1 bg-muted/60 flex-nowrap flex justify-between">
-                <TabsTrigger value="overview" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Visão Geral</TabsTrigger>
-                <TabsTrigger value="scope1" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Escopo 1</TabsTrigger>
-                <TabsTrigger value="scope2" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Escopo 2</TabsTrigger>
-                <TabsTrigger value="scope3" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Escopo 3</TabsTrigger>
-                <TabsTrigger value="inventory" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Inventário</TabsTrigger>
-                <TabsTrigger value="monitoring" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Monitoramento</TabsTrigger>
-                <TabsTrigger value="performance" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Desempenho</TabsTrigger>
-                <TabsTrigger value="ecovadis" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">EcoVadis</TabsTrigger>
-                <TabsTrigger value="targets" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Metas & Ações</TabsTrigger>
-                <TabsTrigger value="validation" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Validação</TabsTrigger>
-                <TabsTrigger value="company" className="flex-1 min-w-0 text-[clamp(0.625rem,1.4vw,0.75rem)] px-1 py-1 whitespace-nowrap">Organização</TabsTrigger>
+              <TabsList className="h-auto w-full justify-start gap-0.5 overflow-x-auto p-1 bg-muted/60">
+                {TABS.map(([value, label]) => <TabsTrigger key={value} value={value} className="flex-1 whitespace-nowrap px-2 py-1.5 text-xs">{label}</TabsTrigger>)}
               </TabsList>
             </div>
           </div>
@@ -189,10 +201,11 @@ const Index = () => {
           <TabsContent value="scope2" className="space-y-6">
             <div className="flex items-center gap-2 mb-2">
               <div className="h-3 w-3 rounded-full bg-scope2" />
-              <h2 className="text-lg font-display font-bold">Escopo 2 — Energia Elétrica</h2>
+              <h2 className="text-lg font-display font-bold">Escopo 2 — Energia Adquirida</h2>
             </div>
             {overviewYear !== undefined && <Scope2Comparison sources={sources} year={overviewYear} production={production} />}
-            <ElectricityForm {...formProps} />
+            <ElectricityForm {...formProps} onUpdateSource={updateSource} />
+            <GenericScopeForm {...formProps} scope={2} categoryId="energia_termica" title="Energia Térmica Adquirida" description="Vapor, água quente ou refrigeração comprados de terceiros, com o fator do fornecedor" icon={Flame} iconColor="text-scope2" />
           </TabsContent>
 
           <TabsContent value="scope3" className="space-y-6">
@@ -226,14 +239,14 @@ const Index = () => {
               <CalendarClock className="h-5 w-5 text-primary" />
               <h2 className="text-lg font-display font-bold">Monitoramento Periódico</h2>
             </div>
+            {monitoring.loadError && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">Não foi possível carregar os lançamentos de {monitoringYear}. <Button variant="link" className="h-auto p-0" onClick={monitoring.reload}>Tentar novamente</Button></p>}
             <PeriodMonitoringDashboard
               year={monitoringYear}
-              years={orgYears && orgYears.length > 0
-                ? orgYears
-                : [currentYear - 1, currentYear, currentYear + 1]}
+              years={monitoringYears}
               onYearChange={setMonitoringYear}
               sources={sources}
               entries={monitoring.entries}
+              previousEntries={monitoring.previousEntries}
               targets={monitoring.targets}
             />
             <PeriodEntryForm
@@ -246,13 +259,14 @@ const Index = () => {
               onDelete={monitoring.deleteEntry}
             />
             <MonthlyTargetsManager
+              key={`${currentOrgId}-${monitoringYear}`}
               year={monitoringYear}
               targets={monitoring.targets}
               entries={monitoring.entries}
-              onUpsertTarget={monitoring.upsertMonthlyTarget}
-              sourcesScopeMap={new Map(sources.map(s => [s.id, s.scope]))}
+              sources={sources}
+              onSave={monitoring.saveMonthlyTargets}
             />
-            <MonitoringFrequencyConfig sources={sources} onChanged={() => window.location.reload()} />
+            <MonitoringFrequencyConfig sources={sources} onChange={updateFrequency} />
           </TabsContent>
 
           <TabsContent value="performance" className="space-y-6">
@@ -275,14 +289,15 @@ const Index = () => {
               production={production}
               hasValidCertificate={hasValidCertificate}
             />
-            <CertificateUpload />
+            <CertificateUpload onChange={loadCertificates} />
           </TabsContent>
 
           <TabsContent value="targets" className="space-y-6">
-            {canWrite && currentOrgId && <ReductionAdvisor key={currentOrgId} organizationId={currentOrgId} years={orgYears ?? []} />}
-            <ReductionTargets targets={targets} sources={sources} />
+            {canWrite && currentOrgId && <ReductionAdvisor key={currentOrgId} organizationId={currentOrgId} years={orgYears ?? []} latestYear={latestYearWithData(sources, orgYears)} />}
+            <ReductionTargets targets={targets} sources={sources} production={production} years={orgYears} />
             <TargetForm
               targets={targets}
+              baseYear={companyInfo.baseYear}
               onAdd={addTarget}
               onUpdate={updateTarget}
               onRemove={removeTarget}
@@ -304,19 +319,21 @@ const Index = () => {
           </TabsContent>
         </main>
       </Tabs>
-      <ImportSpreadsheetDialog
+      <Suspense fallback={null}>
+      {importOpen && <ImportSpreadsheetDialog
         open={importOpen}
         onOpenChange={setImportOpen}
         sources={sources}
         years={orgYears ?? []}
         onAddSource={addSource}
         onUpdateSource={updateSource}
-      />
-      <PdfPreviewDialog
+      />}
+      {pdfPreviewOpen && <PdfPreviewDialog
         open={pdfPreviewOpen}
         onOpenChange={setPdfPreviewOpen}
-        data={{ sources, actions, targets, companyInfo, production, certificates }}
-      />
+        data={pdfData}
+      />}
+      </Suspense>
     </div>
   );
 };

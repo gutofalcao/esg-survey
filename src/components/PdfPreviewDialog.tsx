@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Download, Loader2, FileDown, X } from "lucide-react";
 import { exportInventoryPdf } from "@/utils/exportPdf";
@@ -78,6 +78,7 @@ export function PdfPreviewDialog({ open, onOpenChange, data }: Props) {
             <FileDown className="h-4 w-4 text-primary" />
             Pré-visualização do Relatório PDF
           </DialogTitle>
+          <DialogDescription className="sr-only">Prévia de todas as páginas do relatório, com opção de baixar o arquivo.</DialogDescription>
         </DialogHeader>
 
         <div className="flex-1 min-h-0 bg-muted/40">

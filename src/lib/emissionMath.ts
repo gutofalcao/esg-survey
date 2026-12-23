@@ -1,5 +1,7 @@
 import type { EmissionSource, GHGGas } from "@/data/ghgData";
 import type { Fuel } from "@/data/fuelDatabase";
+import { blendedCo2 } from "@/data/fuelBlends";
+import { BIOGENIC_SUFFIX } from "@/lib/biogenicPair";
 
 // Único lugar onde a emissão de uma fonte é calculada. Resultado sempre em tCO₂e.
 
@@ -26,34 +28,49 @@ export function yearEmission(source: EmissionSource, year: number, activity: num
   return emissionTonnes(activity, { ...source, emissionFactor });
 }
 
+/** Fontes cujo fator muda a cada ano (SIN, misturas obrigatórias) guardam o fator em cada ano. */
+export function hasYearFactors(source: EmissionSource): boolean {
+  return Object.values(source.years).some(entry => entry.emissionFactor !== undefined);
+}
+
 /** Emissão em kgCO₂e de um lançamento periódico (mensal, trimestral ou anual). */
 export function periodEmissionKg(source: EmissionSource, year: number, activity: number): number {
   return yearEmission(source, year, activity) * 1000;
 }
 
+/** GWP após trocar o gás; fator ou dado já em CO₂e embute o GWP e não muda. */
+export function gwpForGas(source: EmissionSource, gas: GHGGas, table: Record<string, number>): number {
+  const inCo2e = source.inputUnit === "tCO2e" || /co[2₂]e/i.test(source.emissionFactorUnit);
+  return gas === source.gas || inCo2e ? source.gwp : table[gas] ?? source.gwp;
+}
+
 /**
  * Recalcula a fonte após a edição na tabela. Só muda o que foi editado: um ano cujo dado de atividade
  * não mudou mantém a emissão registrada, e o fator próprio de cada ano é preservado enquanto o fator
- * da fonte não for alterado.
+ * da fonte não for alterado. Um ano sem dado de atividade informado deixa de fazer parte do resultado.
  */
 export function recalculateYears(
   original: EmissionSource,
-  edited: { emissionFactor: number; activity: Record<number, number> },
+  edited: { emissionFactor: number; activity: Record<number, number>; yearFactors?: Record<number, number>; gwp?: number },
 ): EmissionSource["years"] {
+  const spec = { ...original, gwp: edited.gwp ?? original.gwp };
+  const gwpChanged = spec.gwp !== original.gwp;
   const factorChanged = edited.emissionFactor !== original.emissionFactor;
   const years: EmissionSource["years"] = {};
   for (const [key, activityData] of Object.entries(edited.activity)) {
     const year = Number(key);
     const previous = original.years[year];
-    if (!factorChanged && previous && previous.activityData === activityData) { years[year] = previous; continue; }
-    const yearFactor = factorChanged ? undefined : previous?.emissionFactor;
-    const emission = emissionTonnes(activityData, { ...original, emissionFactor: yearFactor ?? edited.emissionFactor });
+    const ownFactor = edited.yearFactors?.[year];
+    const ownFactorChanged = ownFactor !== undefined && ownFactor !== (previous?.emissionFactor ?? original.emissionFactor);
+    if (!factorChanged && !gwpChanged && !ownFactorChanged && previous && previous.activityData === activityData) { years[year] = previous; continue; }
+    const yearFactor = ownFactor ?? (factorChanged ? undefined : previous?.emissionFactor);
+    const emission = emissionTonnes(activityData, { ...spec, emissionFactor: yearFactor ?? edited.emissionFactor });
     const updated: EmissionSource["years"][number] = yearFactor === undefined
       ? { activityData, emission }
       : { activityData, emission, emissionFactor: yearFactor };
     if (previous?.marketEmissionFactor !== undefined) {
       updated.marketEmissionFactor = previous.marketEmissionFactor;
-      updated.marketEmission = emissionTonnes(activityData, { ...original, emissionFactor: previous.marketEmissionFactor });
+      updated.marketEmission = emissionTonnes(activityData, { ...spec, emissionFactor: previous.marketEmissionFactor });
       if (previous.marketInstrument) updated.marketInstrument = previous.marketInstrument;
     }
     years[year] = updated;
@@ -84,29 +101,46 @@ export interface CombustionInput {
   newId?: () => string;
 }
 
+/** Fatores por unidade do combustível no ano; em misturas obrigatórias o CO₂ segue o percentual vigente. */
+export function combustionFactors(fuel: Fuel, year: number, gwp: CombustionInput["gwp"], co2Factor?: number) {
+  const co2 = fuel.blend ? blendedCo2(fuel.blend, year) : { co2_ef: fuel.co2_ef, co2_biogenic: fuel.co2_biogenic ?? 0 };
+  return {
+    fossil: (co2Factor ?? co2.co2_ef) + fuel.ch4_ef * gwp.CH4 + fuel.n2o_ef * gwp.N2O,
+    biogenic: co2.co2_biogenic,
+  };
+}
+
 /**
  * Fontes geradas por uma queima de combustível, conforme o GHG Protocol:
  * - CO₂ fóssil + CH₄ + N₂O entram no Escopo 1, em um fator único de kgCO₂e por unidade;
  * - o CO₂ biogênico (biomassa ou a fração renovável de misturas) vira uma fonte à parte, fora dos totais.
+ * Em misturas obrigatórias cada ano guarda o próprio fator, porque o percentual renovável muda.
  */
 export function combustionSources(fuel: Fuel, input: CombustionInput): EmissionSource[] {
   const newId = input.newId ?? (() => crypto.randomUUID());
-  const build = (factor: number, extra: Pick<EmissionSource, "source" | "description" | "emissionFactorUnit" | "isBiomass">): EmissionSource => {
-    const spec = { inputUnit: fuel.unit, emissionFactor: factor, emissionFactorUnit: extra.emissionFactorUnit, gwp: 1 };
+  const entries = Object.entries(input.activity).map(([year, activityData]) => ({ year: Number(year), activityData }));
+  const referenceYear = entries.length ? Math.max(...entries.map(e => e.year)) : new Date().getFullYear();
+  const factors = (year: number) => combustionFactors(fuel, year, input.gwp, input.co2Factor);
+  const build = (part: "fossil" | "biogenic", extra: Pick<EmissionSource, "source" | "description" | "emissionFactorUnit" | "isBiomass">): EmissionSource => {
+    const spec = { inputUnit: fuel.unit, emissionFactor: factors(referenceYear)[part], emissionFactorUnit: extra.emissionFactorUnit, gwp: 1 };
     return {
       id: newId(), scope: 1, categoryId: input.categoryId, gas: "CO2", methodology: input.methodology, ...spec, ...extra,
-      years: Object.fromEntries(Object.entries(input.activity).map(([year, activityData]) => [year, { activityData, emission: emissionTonnes(activityData, spec) }])),
+      years: Object.fromEntries(entries.map(({ year, activityData }) => {
+        const emissionFactor = factors(year)[part];
+        const emission = emissionTonnes(activityData, { ...spec, emissionFactor });
+        return [year, fuel.blend ? { activityData, emission, emissionFactor } : { activityData, emission }];
+      })),
     };
   };
   const detail = input.description ? ` – ${input.description}` : "";
-  const fossil = (input.co2Factor ?? fuel.co2_ef) + fuel.ch4_ef * input.gwp.CH4 + fuel.n2o_ef * input.gwp.N2O;
+  const reference = factors(referenceYear);
   const sources: EmissionSource[] = [];
-  if (fossil > 0) sources.push(build(fossil, {
+  if (reference.fossil > 0) sources.push(build("fossil", {
     source: input.name, description: `${fuel.name} (CO₂, CH₄ e N₂O em CO₂e)${detail}`,
     emissionFactorUnit: `kgCO2e/${fuel.unit}`, isBiomass: false,
   }));
-  if (fuel.co2_biogenic && fuel.co2_biogenic > 0) sources.push(build(fuel.co2_biogenic, {
-    source: `${input.name} — CO₂ biogênico`, description: `${fuel.name} (CO₂ biogênico, fora dos totais)${detail}`,
+  if (reference.biogenic > 0) sources.push(build("biogenic", {
+    source: input.name + BIOGENIC_SUFFIX, description: `${fuel.name} (CO₂ biogênico, fora dos totais)${detail}`,
     emissionFactorUnit: `kgCO2/${fuel.unit}`, isBiomass: true,
   }));
   return sources;

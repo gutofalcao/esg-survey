@@ -24,8 +24,8 @@ const resultSchema = z.object({
 type Result = z.infer<typeof resultSchema>;
 const number = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
-export default function ReductionAdvisor({ organizationId, years }: { organizationId: string; years: number[] }) {
-  const [year, setYear] = useState<number | undefined>(() => [...years].sort((a, b) => b - a)[0]);
+export default function ReductionAdvisor({ organizationId, years, latestYear }: { organizationId: string; years: number[]; latestYear: number | null }) {
+  const [year, setYear] = useState<number | undefined>(() => latestYear ?? [...years].sort((a, b) => b - a)[0]);
   const [challenge, setChallenge] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<Result | null>(null);

@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ALL_YEARS, CONSOLIDATION_LABELS } from "@/data/ghgData";
+import { createOrganization } from "@/lib/createOrganization";
 import { clientProfileSchema, type ClientProfile } from "@/lib/clientProfiles";
 import { toast } from "@/hooks/use-toast";
 import { Save, X } from "lucide-react";
@@ -34,10 +35,10 @@ export default function ClientProfileDialog({ organization, onClose, onSaved }: 
     setSaving(true); setError(null);
     try {
       const payload = { ...parsed.data, inventory_years: [...new Set(parsed.data.inventory_years)].sort((a, b) => a - b) };
-      const result = organization
-        ? await supabase.from("organizations").update(payload).eq("id", organization.id).select("id").single()
-        : await supabase.from("organizations").insert({ ...payload, created_by: session.user.id }).select("id").single();
-      if (result.error) { setError("Não foi possível salvar o cliente. Confira sua permissão e tente novamente."); return; }
+      const saved = organization
+        ? !(await supabase.from("organizations").update(payload).eq("id", organization.id).select("id").single()).error
+        : !!(await createOrganization(payload, session.user.id));
+      if (!saved) { setError("Não foi possível salvar o cliente. Confira sua permissão e tente novamente."); return; }
       await onSaved();
       toast({ title: organization ? "Perfil atualizado" : "Cliente cadastrado", description: organization ? "Os dados do cliente foram salvos." : "O inventário está pronto para receber lançamentos." });
       onClose();

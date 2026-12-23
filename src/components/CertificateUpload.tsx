@@ -8,7 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
-import { Shield, Upload, Trash2, FileText, ExternalLink, Plus } from "lucide-react";
+import ConfirmDelete from "@/components/ConfirmDelete";
+import { formatDateOnly, isExpiredOn } from "@/lib/dates";
+import { Shield, Upload, FileText, ExternalLink, Plus } from "lucide-react";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { cancelStamp } from "@/lib/softDelete";
 
@@ -31,11 +33,15 @@ const CERT_TYPES: Record<string, string> = {
   other: "Outro",
 };
 
-export default function CertificateUpload() {
+const ALLOWED_TYPES: Record<string, string> = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+const MAX_BYTES = 20 * 1024 * 1024;
+
+export default function CertificateUpload({ onChange }: { onChange?: () => void }) {
   const { currentOrgId, canWrite } = useOrganization();
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [form, setForm] = useState({
     certificate_type: "iso_14064",
     issuing_body: "",
@@ -47,13 +53,14 @@ export default function CertificateUpload() {
 
   const load = useCallback(async () => {
     if (!currentOrgId) { setCertificates([]); return; }
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("verification_certificates")
       .select("*")
       .eq("organization_id", currentOrgId)
       .is("deleted_at", null)
       .order("created_at", { ascending: false });
-    if (data) setCertificates(data as Certificate[]);
+    setLoadError(!!error);
+    setCertificates(data ?? []);
   }, [currentOrgId]);
 
   useEffect(() => { load(); }, [load]);
@@ -61,12 +68,16 @@ export default function CertificateUpload() {
   const handleUpload = async () => {
     if (!file) { toast({ title: "Selecione um arquivo", variant: "destructive" }); return; }
     if (!currentOrgId) { toast({ title: "Selecione uma empresa", variant: "destructive" }); return; }
+    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+    const problem = !ALLOWED_TYPES[ext] ? "Use um arquivo PDF, JPG, PNG ou WebP."
+      : file.size > MAX_BYTES ? "O arquivo passa de 20 MB."
+      : form.issue_date && form.expiry_date && form.expiry_date < form.issue_date ? "A validade não pode ser anterior à emissão." : null;
+    if (problem) { toast({ title: "Certificado não enviado", description: problem, variant: "destructive" }); return; }
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop();
       const path = `${currentOrgId}/${crypto.randomUUID()}.${ext}`;
 
-      const { error: uploadErr } = await supabase.storage.from("certificates").upload(path, file);
+      const { error: uploadErr } = await supabase.storage.from("certificates").upload(path, file, { contentType: ALLOWED_TYPES[ext] });
       if (uploadErr) throw uploadErr;
 
       const { error: dbErr } = await supabase.from("verification_certificates").insert({
@@ -86,8 +97,10 @@ export default function CertificateUpload() {
       setFile(null);
       setForm({ certificate_type: "iso_14064", issuing_body: "", issue_date: "", expiry_date: "", notes: "" });
       load();
-    } catch (err: any) {
-      toast({ title: "Erro ao enviar certificado", description: err.message, variant: "destructive" });
+      onChange?.();
+    } catch (err) {
+      console.error("Certificate upload:", err);
+      toast({ title: "Não foi possível enviar o certificado", description: "Confira sua permissão e sua conexão e tente novamente.", variant: "destructive" });
     } finally {
       setUploading(false);
     }
@@ -95,18 +108,25 @@ export default function CertificateUpload() {
 
   const handleDelete = async (cert: Certificate) => {
     // Cancelamento lógico: o arquivo e o registro são preservados para auditoria.
-    const { error } = await supabase.from("verification_certificates").update(await cancelStamp()).eq("id", cert.id);
-    if (error) { toast({ title: "Erro ao cancelar certificado", variant: "destructive" }); return; }
+    const { data, error } = await supabase.from("verification_certificates").update(await cancelStamp()).eq("id", cert.id).select("id");
+    if (error || !data.length) { toast({ title: "Erro ao cancelar certificado", variant: "destructive" }); return; }
     toast({ title: "Certificado cancelado", description: "O registro permanece no histórico de auditoria." });
     load();
+    onChange?.();
   };
 
   const handleDownload = async (cert: Certificate) => {
-    const { data } = await supabase.storage.from("certificates").createSignedUrl(cert.file_path, 300);
-    if (data?.signedUrl) window.open(data.signedUrl, "_blank");
+    // A aba precisa ser aberta no clique; depois da espera o navegador a bloquearia.
+    const tab = window.open("", "_blank");
+    const { data, error } = await supabase.storage.from("certificates").createSignedUrl(cert.file_path, 300);
+    if (error || !data?.signedUrl) {
+      tab?.close();
+      toast({ title: "Não foi possível abrir o arquivo", variant: "destructive" });
+      return;
+    }
+    if (tab) { tab.opener = null; tab.location.href = data.signedUrl; }
+    else window.location.assign(data.signedUrl);
   };
-
-  const isExpired = (d: string | null) => d ? new Date(d) < new Date() : false;
 
   return (
     <Card>
@@ -119,10 +139,9 @@ export default function CertificateUpload() {
               <CardDescription className="text-xs">ISO 14064, verificação de terceira parte e outros</CardDescription>
             </div>
           </div>
-          <Button size="sm" variant="outline" className="gap-1" onClick={() => setShowForm(!showForm)}>
-            <Plus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Adicionar</span>
-          </Button>
+          {canWrite && <Button size="sm" variant="outline" className="gap-1" onClick={() => setShowForm(!showForm)}>
+            <Plus className="h-3.5 w-3.5" />Adicionar
+          </Button>}
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -130,9 +149,9 @@ export default function CertificateUpload() {
           <div className="border rounded-lg p-4 space-y-3 bg-muted/30">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">Tipo de Certificado</Label>
+                <Label htmlFor="cert-type" className="text-xs">Tipo de Certificado</Label>
                 <Select value={form.certificate_type} onValueChange={v => setForm(f => ({ ...f, certificate_type: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="cert-type"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {Object.entries(CERT_TYPES).map(([k, v]) => (
                       <SelectItem key={k} value={k}>{v}</SelectItem>
@@ -141,25 +160,25 @@ export default function CertificateUpload() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Órgão Emissor</Label>
-                <Input
+                <Label htmlFor="cert-body" className="text-xs">Órgão Emissor</Label>
+                <Input id="cert-body"
                   placeholder="Ex: Bureau Veritas, SGS..."
                   value={form.issuing_body}
                   onChange={e => setForm(f => ({ ...f, issuing_body: e.target.value }))}
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Data de Emissão</Label>
-                <Input type="date" value={form.issue_date} onChange={e => setForm(f => ({ ...f, issue_date: e.target.value }))} />
+                <Label htmlFor="cert-issue" className="text-xs">Data de Emissão</Label>
+                <Input id="cert-issue" type="date" value={form.issue_date} onChange={e => setForm(f => ({ ...f, issue_date: e.target.value }))} />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Data de Validade</Label>
-                <Input type="date" value={form.expiry_date} onChange={e => setForm(f => ({ ...f, expiry_date: e.target.value }))} />
+                <Label htmlFor="cert-expiry" className="text-xs">Data de Validade</Label>
+                <Input id="cert-expiry" type="date" value={form.expiry_date} onChange={e => setForm(f => ({ ...f, expiry_date: e.target.value }))} />
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Observações</Label>
-              <Textarea
+              <Label htmlFor="cert-notes" className="text-xs">Observações</Label>
+              <Textarea id="cert-notes"
                 placeholder="Notas adicionais sobre o certificado..."
                 value={form.notes}
                 onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
@@ -167,8 +186,8 @@ export default function CertificateUpload() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Arquivo (PDF, imagem)</Label>
-              <Input
+              <Label htmlFor="cert-file" className="text-xs">Arquivo (PDF, imagem)</Label>
+              <Input id="cert-file"
                 type="file"
                 accept=".pdf,.jpg,.jpeg,.png,.webp"
                 onChange={e => setFile(e.target.files?.[0] || null)}
@@ -184,7 +203,8 @@ export default function CertificateUpload() {
           </div>
         )}
 
-        {certificates.length === 0 && !showForm && (
+        {loadError && <p role="alert" className="text-xs text-destructive text-center py-4">Não foi possível carregar os certificados. Recarregue a página.</p>}
+        {certificates.length === 0 && !showForm && !loadError && (
           <p className="text-xs text-muted-foreground text-center py-4">
             Nenhum certificado cadastrado. Adicione certificados de verificação externa para fortalecer sua submissão EcoVadis.
           </p>
@@ -199,7 +219,7 @@ export default function CertificateUpload() {
                 <Badge variant="secondary" className="text-[10px]">
                   {CERT_TYPES[cert.certificate_type] || cert.certificate_type}
                 </Badge>
-                {isExpired(cert.expiry_date) && (
+                {isExpiredOn(cert.expiry_date) && (
                   <Badge variant="destructive" className="text-[10px]">Expirado</Badge>
                 )}
               </div>
@@ -207,18 +227,16 @@ export default function CertificateUpload() {
                 <p className="text-xs text-muted-foreground">Emissor: {cert.issuing_body}</p>
               )}
               <div className="flex gap-3 text-[10px] text-muted-foreground">
-                {cert.issue_date && <span>Emissão: {new Date(cert.issue_date).toLocaleDateString("pt-BR")}</span>}
-                {cert.expiry_date && <span>Validade: {new Date(cert.expiry_date).toLocaleDateString("pt-BR")}</span>}
+                {cert.issue_date && <span>Emissão: {formatDateOnly(cert.issue_date)}</span>}
+                {cert.expiry_date && <span>Validade: {formatDateOnly(cert.expiry_date)}</span>}
               </div>
               {cert.notes && <p className="text-xs text-muted-foreground italic">{cert.notes}</p>}
             </div>
             <div className="flex gap-1 shrink-0">
-              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleDownload(cert)}>
+              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Abrir ${cert.file_name}`} onClick={() => handleDownload(cert)}>
                 <ExternalLink className="h-3.5 w-3.5" />
               </Button>
-              <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => handleDelete(cert)}>
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
+              {canWrite && <ConfirmDelete name={cert.file_name} onConfirm={() => handleDelete(cert)} />}
             </div>
           </div>
         ))}

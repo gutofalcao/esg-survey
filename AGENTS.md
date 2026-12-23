@@ -29,3 +29,17 @@
 ## Emission math
 - Every emission value is computed by the pure, tested src/lib/emissionMath.ts, never inline in a form or table: the factor unit's mass prefix decides the kg→t conversion, a per-year factor stored in `years` wins over the source factor, and combustion splits biogenic CO₂ into its own source. Why: forms, inline edits, imports and period entries once disagreed by 1000×.
 - Scope 2 dual reporting is centralized in pure, tested src/lib/scope2.ts: location stays in `emission`/`emissionFactor`, market uses `marketEmission`/`marketEmissionFactor` plus evidence, market totals stay null with incomplete coverage, and legacy market-only rows are normalized on read with annual grid factors. Why: both methods must share activity without double counting, silent fallbacks or rewriting historical records.
+- Fuels sold as legally mandated blends take their shares per year from src/data/fuelBlends.ts (calendar-year average, estimates flagged), and admin tables merge over built-in factors item by item in src/lib/referenceMerge.ts. Why: blends and grid factors change every year and one missing admin row must not erase the base.
+- Editing or cancelling a combustion source also updates its biogenic pair (src/lib/biogenicPair.ts); year factors proposed on edit come from src/lib/yearFactors.ts and stay blank when no reference exists. Why: both rows describe the same consumption and copying another year's factor would be silent.
+- A blank year means no data, never zero: parse year inputs with src/lib/yearInputs.ts and pick reference years with src/lib/inventoryYears.ts and src/lib/targetProgress.ts, not the calendar. Why: an empty new year otherwise reads as a 100% reduction.
+- A year where every source is zero still counts as empty in `hasYearData`. Why: older forms stored zeros for years left blank.
+- Monitoring totals go through `countedEntries` in src/lib/periodMath.ts. Why: a source that changed frequency would be counted twice.
+
+## Writes, reads & dates
+- Mutations resolve to a boolean confirmed with `.select()`, and forms stay open on failure; lists that can exceed 1000 rows load through src/lib/fetchAll.ts. Why: RLS turns forbidden updates into silent zero-row successes and the API truncates long lists.
+- Create organizations only with src/lib/createOrganization.ts (client-generated id, no RETURNING). Why: ownership is granted by an AFTER trigger, so returning the row fails RLS for regular users.
+- Companies are cancelled with the `cancel_organization` RPC; last-owner, invite-role and closed-period guards live in the database. Why: client checks alone can be bypassed.
+- Date-only values use src/lib/dates.ts, never `new Date("YYYY-MM-DD")`. Why: they shift one day back in Brazil.
+
+## Report claims
+- Reports and screens state "based on" standards and never claim EcoVadis or third-party certification. Why: only the external body can certify.

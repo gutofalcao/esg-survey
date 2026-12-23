@@ -39,8 +39,19 @@
 - [x] Separar o CO₂ biogênico da combustão e manter CH₄ e N₂O no Escopo 1; usar o GWP mantido no painel de administração.
 - [x] Usar os anos do inventário da empresa na tabela e nos formulários de combustão e fugitivas.
 - [x] Corrigir os fatores auxiliares de transporte (kg) e resíduos (t) e remover o fator padrão silencioso do SIN.
-- [ ] Conferir os fatores anuais do SIN e dos combustíveis com as publicações oficiais (aguardando a planilha do MCTI/PBGHGP).
+- [x] Atualizar os fatores anuais do SIN (2020–2025) e as misturas obrigatórias de gasolina e diesel por ano.
+- [ ] Conferir os fatores com a planilha oficial do PBGHGP e cadastrar o SIN de 2026 quando o MCTI publicar.
 - [x] Reporte duplo do Escopo 2 (localização e mercado) lado a lado, com evidências, importação, relatórios, PDF e testes.
-- [ ] Aceite explícito dos Termos no acesso com Google.
-- [ ] Substituir a exclusão definitiva de empresa no Super Admin por cancelamento.
+- [x] Aceite explícito dos Termos no acesso com Google.
+- [x] Substituir a exclusão definitiva de empresa no Super Admin por cancelamento.
 - [ ] Controle da vigência de 18 meses por inventário e envio automático de convites por e-mail.
+
+# Versão oficial 2027
+- [x] Corrigir cadastro de empresa e aceite de convite para usuários comuns (bloqueados pelas regras do banco).
+- [ ] Aplicar a migração `0004_official_release_hardening.sql` no banco de produção e republicar a função `recommend-reductions`.
+- [x] Proteger no banco: último proprietário, papéis de convite, períodos fechados, fontes de outra empresa e metas duplicadas.
+- [x] Fator por ano na edição de fontes, par biogênico sincronizado e ano novo vazio fora de metas e comparações.
+- [x] Relatório PDF sem alegação de certificação, com biogênico separado e fatores por ano.
+- [x] Testes, lint, tipos e build verificados automaticamente no GitHub.
+- [ ] Confirmar com o PBGHGP o conjunto de GWP (AR5 ou AR6) e a mistura de etanol de 2027.
+- [ ] Consolidar períodos fechados do monitoramento no inventário anual.

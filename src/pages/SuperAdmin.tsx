@@ -9,7 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, Crown, Trash2, ArrowRight, ShieldPlus, ShieldOff, Building2, Database, Cloud, Activity, History } from "lucide-react";
+import { ArrowLeft, Crown, ArrowRight, ShieldPlus, ShieldOff, Building2, Database, Cloud, Activity, History } from "lucide-react";
+import ConfirmDelete from "@/components/ConfirmDelete";
+import { fetchAll } from "@/lib/fetchAll";
+import { sourceTotals } from "@/lib/adminTotals";
 import ReferenceDataManager from "@/components/admin/ReferenceDataManager";
 
 interface AuditRow {
@@ -50,8 +53,19 @@ interface OrgRow {
   created_at: string;
   member_count?: number;
   source_count?: number;
-  total_emissions?: number; // tCO2e
+  total_emissions?: number; // tCO₂e do último ano com dados
+  emissions_year?: number | null;
   last_activity?: string | null;
+}
+
+/** Resumo legível: em alterações, só os campos que mudaram; valores longos ficam na trilha da empresa. */
+function auditDetails(details: Record<string, unknown>): string {
+  const show = (value: unknown) => value === null || value === "" ? "vazio" : typeof value === "object" ? "(dados)" : String(value).slice(0, 60);
+  const changes = details?.alteracoes;
+  if (changes && typeof changes === "object") {
+    return Object.entries(changes as Record<string, { de: unknown; para: unknown }>).map(([field, c]) => `${field}: ${show(c.de)} → ${show(c.para)}`).join(" · ");
+  }
+  return Object.entries(details ?? {}).filter(([, v]) => v !== null && v !== "" && typeof v !== "object").map(([k, v]) => `${k}: ${show(v)}`).join(" · ");
 }
 
 const fmtNum = (n: number) =>
@@ -72,6 +86,7 @@ export default function SuperAdmin() {
   const [logs, setLogs] = useState<AuditRow[]>([]);
   const [logsLoading, setLogsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [adminsLoading, setAdminsLoading] = useState(true);
   const [promoteEmail, setPromoteEmail] = useState("");
   const [promoting, setPromoting] = useState(false);
@@ -79,41 +94,27 @@ export default function SuperAdmin() {
 
   const load = async () => {
     setLoading(true);
-    const [{ data: orgsData }, { data: members }, { data: sources }] = await Promise.all([
-      supabase.from("organizations").select("*").order("created_at", { ascending: false }),
-      supabase.from("organization_members").select("organization_id"),
-      supabase.from("emission_sources").select("organization_id, years, updated_at"),
-    ]);
-
-    const counts = new Map<string, number>();
-    (members || []).forEach(m => counts.set(m.organization_id, (counts.get(m.organization_id) || 0) + 1));
-
-    const srcCounts = new Map<string, number>();
-    const emissions = new Map<string, number>(); // tCO2e
-    const lastActivity = new Map<string, string>();
-
-    (sources || []).forEach(s => {
-      srcCounts.set(s.organization_id, (srcCounts.get(s.organization_id) || 0) + 1);
-      // years is jsonb: { [year]: { activityData, emission } }
-      const years = (s.years || {}) as Record<string, { activityData?: number; emission?: number }>;
-      let total = 0;
-      Object.values(years).forEach(y => { total += Number(y?.emission ?? 0); });
-      // emission is stored in kgCO2e (per app convention) → convert to tCO2e
-      emissions.set(s.organization_id, (emissions.get(s.organization_id) || 0) + total / 1000);
-
-      const prev = lastActivity.get(s.organization_id);
-      if (!prev || (s.updated_at && s.updated_at > prev)) {
-        lastActivity.set(s.organization_id, s.updated_at);
-      }
-    });
-
-    setOrgs((orgsData || []).map(o => ({
-      ...o,
-      member_count: counts.get(o.id) || 0,
-      source_count: srcCounts.get(o.id) || 0,
-      total_emissions: emissions.get(o.id) || 0,
-      last_activity: lastActivity.get(o.id) || o.updated_at || null,
-    })));
+    try {
+      const [orgRows, members, sources] = await Promise.all([
+        fetchAll((from, to) => supabase.from("organizations").select("*").order("created_at", { ascending: false }).order("id").range(from, to)),
+        fetchAll((from, to) => supabase.from("organization_members").select("organization_id").order("id").range(from, to)),
+        fetchAll((from, to) => supabase.from("emission_sources").select("organization_id, years, is_biomass, updated_at").is("deleted_at", null).order("id").range(from, to)),
+      ]);
+      const counts = new Map<string, number>();
+      members.forEach(m => counts.set(m.organization_id, (counts.get(m.organization_id) ?? 0) + 1));
+      const totals = sourceTotals(sources);
+      setOrgs(orgRows.filter(o => !o.deleted_at).map(o => {
+        const total = totals.get(o.id);
+        return {
+          ...o, member_count: counts.get(o.id) ?? 0, source_count: total?.count ?? 0,
+          total_emissions: total?.emission ?? 0, emissions_year: total?.year ?? null, last_activity: total?.lastActivity ?? o.updated_at,
+        };
+      }));
+      setLoadError(false);
+    } catch (error) {
+      console.error("Error loading admin panel:", error);
+      setLoadError(true);
+    }
     setLoading(false);
   };
 
@@ -121,6 +122,7 @@ export default function SuperAdmin() {
     setAdminsLoading(true);
     const { data, error } = await supabase.functions.invoke("manage-super-admin", { body: { action: "list" } });
     if (!error && data?.admins) setAdmins(data.admins as AdminRow[]);
+    else toast({ title: "Não foi possível listar os super administradores", variant: "destructive" });
     setAdminsLoading(false);
   };
 
@@ -148,13 +150,12 @@ export default function SuperAdmin() {
   };
 
   const handleDelete = async (orgId: string) => {
-    if (!confirm("Excluir esta empresa e TODOS os dados associados? Esta ação não pode ser desfeita.")) return;
-    const { error } = await supabase.from("organizations").delete().eq("id", orgId);
+    const { error } = await supabase.rpc("cancel_organization", { _org_id: orgId });
     if (error) {
-      toast({ title: "Erro ao excluir", description: error.message, variant: "destructive" });
+      toast({ title: "Empresa não cancelada", description: error.code === "P0001" ? error.message : "Tente novamente em instantes.", variant: "destructive" });
       return;
     }
-    toast({ title: "Empresa excluída" });
+    toast({ title: "Empresa cancelada" });
     await refreshOrgs();
     load();
     loadLogs();
@@ -179,7 +180,6 @@ export default function SuperAdmin() {
   };
 
   const handleDemote = async (email: string) => {
-    if (!confirm(`Remover privilégios de Super Admin de ${email}?`)) return;
     const { data, error } = await supabase.functions.invoke("manage-super-admin", {
       body: { action: "demote", email },
     });
@@ -196,7 +196,7 @@ export default function SuperAdmin() {
     <div className="min-h-screen bg-background">
       <header className="border-b bg-card/80 sticky top-0 z-10">
         <div className="container py-4 flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/")}>
+          <Button variant="ghost" size="icon" aria-label="Voltar" onClick={() => navigate("/")}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <Crown className="h-5 w-5 text-primary" />
@@ -216,7 +216,7 @@ export default function SuperAdmin() {
           const kpis = [
             { label: "Empresas", value: orgs.length.toString(), Icon: Building2 },
             { label: "Fontes cadastradas", value: fmtNum(totalSources), Icon: Database },
-            { label: "Emissões totais (tCO₂e)", value: fmtNum(totalEmissions), Icon: Cloud },
+            { label: "Emissões no último ano de cada empresa (tCO₂e)", value: fmtNum(totalEmissions), Icon: Cloud },
             { label: "Membros ativos", value: fmtNum(totalMembers), Icon: Activity },
           ];
           return (
@@ -238,7 +238,9 @@ export default function SuperAdmin() {
         <Card>
           <CardHeader><CardTitle className="text-base">Empresas cadastradas ({orgs.length})</CardTitle></CardHeader>
           <CardContent className="overflow-x-auto">
-            {loading ? (
+            {loadError ? (
+              <p role="alert" className="py-6 text-center text-sm text-destructive">Não foi possível carregar as empresas. <Button variant="link" className="h-auto p-0" onClick={load}>Tentar novamente</Button></p>
+            ) : loading ? (
               <p className="text-muted-foreground text-sm py-6 text-center">Carregando...</p>
             ) : (
               <Table>
@@ -248,7 +250,7 @@ export default function SuperAdmin() {
                     <TableHead>Setor</TableHead>
                     <TableHead className="text-right">Membros</TableHead>
                     <TableHead className="text-right">Fontes</TableHead>
-                    <TableHead className="text-right">tCO₂e total</TableHead>
+                    <TableHead className="text-right">tCO₂e (último ano)</TableHead>
                     <TableHead>Última atividade</TableHead>
                     <TableHead className="w-24">Ações</TableHead>
                   </TableRow>
@@ -263,18 +265,17 @@ export default function SuperAdmin() {
                       <TableCell className="text-xs">{org.sector || "—"}</TableCell>
                       <TableCell className="text-right"><Badge variant="secondary">{org.member_count}</Badge></TableCell>
                       <TableCell className="text-right"><Badge variant="outline">{org.source_count}</Badge></TableCell>
-                      <TableCell className="text-right font-mono text-xs">{fmtNum(org.total_emissions || 0)}</TableCell>
+                      <TableCell className="text-right font-mono text-xs">{org.emissions_year ? <>{fmtNum(org.total_emissions ?? 0)}<div className="text-[10px] text-muted-foreground">{org.emissions_year}</div></> : "—"}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {org.last_activity ? new Date(org.last_activity).toLocaleDateString("pt-BR") : "—"}
                       </TableCell>
                       <TableCell>
                         <div className="flex gap-1">
-                          <Button size="icon" variant="ghost" className="h-8 w-8" title="Acessar" onClick={() => handleEnter(org.id)}>
+                          <Button size="icon" variant="ghost" className="h-8 w-8" title="Acessar" aria-label={`Acessar ${org.name}`} onClick={() => handleEnter(org.id)}>
                             <ArrowRight className="h-4 w-4" />
                           </Button>
-                          <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" title="Excluir" onClick={() => handleDelete(org.id)}>
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          <ConfirmDelete name={org.name || "Empresa sem nome"} title="Cancelar esta empresa?" confirmLabel="Cancelar empresa"
+                            description="sai do acesso de todos os membros e os convites pendentes são revogados. O inventário fica guardado para auditoria." onConfirm={() => handleDelete(org.id)} />
                         </div>
                       </TableCell>
                     </TableRow>
@@ -297,8 +298,8 @@ export default function SuperAdmin() {
           <CardContent className="space-y-4">
             <form onSubmit={handlePromote} className="flex flex-col sm:flex-row gap-3">
               <div className="flex-1 space-y-1.5">
-                <Label className="text-xs">E-mail do usuário</Label>
-                <Input
+                <Label htmlFor="promote-email" className="text-xs">E-mail do usuário</Label>
+                <Input id="promote-email"
                   type="email"
                   value={promoteEmail}
                   onChange={e => setPromoteEmail(e.target.value)}
@@ -307,7 +308,7 @@ export default function SuperAdmin() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs invisible sm:visible">.</Label>
+                <span aria-hidden className="block h-4" />
                 <Button type="submit" disabled={promoting} className="gap-2 w-full sm:w-auto">
                   <ShieldPlus className="h-4 w-4" />{promoting ? "Promovendo..." : "Promover"}
                 </Button>
@@ -337,15 +338,8 @@ export default function SuperAdmin() {
                       </TableCell>
                       <TableCell>
                         {a.user_id !== currentUserId && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-destructive"
-                            title="Rebaixar"
-                            onClick={() => handleDemote(a.email)}
-                          >
-                            <ShieldOff className="h-4 w-4" />
-                          </Button>
+                          <ConfirmDelete name={a.email} title="Remover super administrador?" confirmLabel="Remover privilégios"
+                            description="deixa de acessar o painel e as empresas em que não é membro." onConfirm={() => handleDemote(a.email)}><ShieldOff className="h-4 w-4" /></ConfirmDelete>
                         )}
                       </TableCell>
                     </TableRow>
@@ -367,7 +361,7 @@ export default function SuperAdmin() {
               <History className="h-4 w-4 text-primary" /> Log de auditoria
             </CardTitle>
             <CardDescription>
-              Últimos 100 eventos administrativos: promoções, rebaixamentos e exclusões. Visível apenas a Super Admins.
+              Últimos 100 eventos de todas as empresas e das bases de cálculo. Visível apenas a Super Admins.
             </CardDescription>
           </CardHeader>
           <CardContent className="overflow-x-auto">
@@ -386,12 +380,7 @@ export default function SuperAdmin() {
                 <TableBody>
                   {logs.map(l => {
                     const meta = ACTION_LABELS[l.action] ?? { label: l.action, variant: "outline" as const };
-                    const detailsText = l.details && Object.keys(l.details).length
-                      ? Object.entries(l.details)
-                          .filter(([, v]) => v !== null && v !== "" && v !== undefined)
-                          .map(([k, v]) => `${k}: ${v}`)
-                          .join(" · ")
-                      : "";
+                    const detailsText = auditDetails(l.details);
                     return (
                       <TableRow key={l.id}>
                         <TableCell className="text-xs text-muted-foreground whitespace-nowrap">

@@ -107,7 +107,7 @@ export function scenarioBaseline(sources: InventorySource[], year: number, produ
     category.emission += emission;
     categories.set(key, category);
   }
-  const record = production.find(p => p.year === year && p.unit === "toneladas" && Number.isFinite(p.volume) && p.volume > 0);
+  const record = production.find(p => p.year === year && ["t", "toneladas"].includes(p.unit) && Number.isFinite(p.volume) && p.volume > 0);
   return { categories: [...categories.values()], production: record?.volume ?? null };
 }
 

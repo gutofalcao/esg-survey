@@ -98,6 +98,7 @@ export interface EmissionSource {
   isBiomass: boolean;
   methodology: string;
   monitoringFrequency?: "mensal" | "trimestral" | "anual";
+  updatedAt?: string; // versão lida do banco; evita sobrescrever a edição simultânea de outra pessoa
 }
 
 // --- Ação de redução ---
@@ -147,115 +148,16 @@ export const defaultCompanyInfo: CompanyInfo = {
   responsibleEmail: "",
 };
 
-// GWP padrões (AR5)
+// GWP padrões: IPCC AR5, 100 anos, sem retroalimentação climática (referência do PBGHGP)
 export const DEFAULT_GWP: Record<GHGGas, number> = {
   CO2: 1,
   CH4: 28,
   N2O: 265,
-  HFCs: 1430,
-  PFCs: 7390,
+  HFCs: 1300, // HFC-134a; escolha o gás exato no formulário de fugitivas
+  PFCs: 6630, // PFC-14 (CF₄)
   SF6: 23500,
   NF3: 16100,
 };
-
-// Fontes de emissão de exemplo
-export const defaultEmissionSources: EmissionSource[] = [
-  // Escopo 1
-  {
-    id: "1", scope: 1, categoryId: "combustao_estacionaria", source: "Geradores a Diesel",
-    description: "Consumo de diesel em geradores de emergência", gas: "CO2", inputUnit: "L",
-    emissionFactor: 2.6, emissionFactorUnit: "kgCO2/L", gwp: 1, isBiomass: false,
-    methodology: "IPCC 2006 Vol.2",
-    years: { [YEARS[0]]: { activityData: 46154, emission: 120 }, [YEARS[1]]: { activityData: 44231, emission: 115 }, [YEARS[2]]: { activityData: 40385, emission: 105 } },
-  },
-  {
-    id: "2", scope: 1, categoryId: "combustao_estacionaria", source: "Caldeiras a Gás Natural",
-    description: "Queima de gás natural em caldeiras de processo", gas: "CO2", inputUnit: "m3",
-    emissionFactor: 2.15, emissionFactorUnit: "kgCO2/m3", gwp: 1, isBiomass: false,
-    methodology: "IPCC 2006 Vol.2",
-    years: { [YEARS[0]]: { activityData: 158140, emission: 340 }, [YEARS[1]]: { activityData: 151163, emission: 325 }, [YEARS[2]]: { activityData: 144186, emission: 310 } },
-  },
-  {
-    id: "3", scope: 1, categoryId: "combustao_movel", source: "Frota Própria (Diesel)",
-    description: "Consumo de diesel pela frota de veículos próprios", gas: "CO2", inputUnit: "L",
-    emissionFactor: 2.6, emissionFactorUnit: "kgCO2/L", gwp: 1, isBiomass: false,
-    methodology: "IPCC 2006 Vol.2",
-    years: { [YEARS[0]]: { activityData: 107692, emission: 280 }, [YEARS[1]]: { activityData: 100000, emission: 260 }, [YEARS[2]]: { activityData: 88462, emission: 230 } },
-  },
-  {
-    id: "4", scope: 1, categoryId: "emissoes_fugitivas", source: "Ar Condicionado (HFC-134a)",
-    description: "Recarga de gás refrigerante HFC-134a", gas: "HFCs", inputUnit: "kg",
-    emissionFactor: 1, emissionFactorUnit: "kgHFC/kg", gwp: 1430, isBiomass: false,
-    methodology: "IPCC 2006 Vol.3",
-    years: { [YEARS[0]]: { activityData: 31.5, emission: 45 }, [YEARS[1]]: { activityData: 29.4, emission: 42 }, [YEARS[2]]: { activityData: 26.6, emission: 38 } },
-  },
-  {
-    id: "5", scope: 1, categoryId: "processos_industriais", source: "Processo Produtivo",
-    description: "Emissões de processo industrial", gas: "CO2", inputUnit: "tCO2e",
-    emissionFactor: 1, emissionFactorUnit: "tCO2e/tCO2e", gwp: 1, isBiomass: false,
-    methodology: "IPCC 2006 Vol.3",
-    years: { [YEARS[0]]: { activityData: 190, emission: 190 }, [YEARS[1]]: { activityData: 185, emission: 185 }, [YEARS[2]]: { activityData: 175, emission: 175 } },
-  },
-  // Escopo 2
-  {
-    id: "6", scope: 2, categoryId: "eletricidade_grid", source: "Consumo de Eletricidade (SIN)",
-    description: "Energia elétrica adquirida do Sistema Interligado Nacional", gas: "CO2", inputUnit: "MWh",
-    emissionFactor: 0.0817, emissionFactorUnit: "tCO2/MWh", gwp: 1, isBiomass: false,
-    methodology: "MCTI Fator Médio SIN",
-    years: { [YEARS[0]]: { activityData: 6365, emission: 520 }, [YEARS[1]]: { activityData: 5875, emission: 480 }, [YEARS[2]]: { activityData: 5141, emission: 420 } },
-  },
-  // Escopo 3
-  {
-    id: "7", scope: 3, categoryId: "3.1", source: "Matérias-primas",
-    description: "Emissões do ciclo de vida das matérias-primas compradas", gas: "CO2", inputUnit: "tCO2e",
-    emissionFactor: 1, emissionFactorUnit: "tCO2e/tCO2e", gwp: 1, isBiomass: false,
-    methodology: "Ecoinvent / Fatores setoriais",
-    years: { [YEARS[0]]: { activityData: 420, emission: 420 }, [YEARS[1]]: { activityData: 400, emission: 400 }, [YEARS[2]]: { activityData: 385, emission: 385 } },
-  },
-  {
-    id: "8", scope: 3, categoryId: "3.4", source: "Transporte de Produtos (upstream)",
-    description: "Frete terceirizado de insumos", gas: "CO2", inputUnit: "tkm",
-    emissionFactor: 0.062, emissionFactorUnit: "kgCO2/tkm", gwp: 1, isBiomass: false,
-    methodology: "GHG Protocol Tool - Transport",
-    years: { [YEARS[0]]: { activityData: 5000000, emission: 310 }, [YEARS[1]]: { activityData: 4758065, emission: 295 }, [YEARS[2]]: { activityData: 4516129, emission: 280 } },
-  },
-  {
-    id: "9", scope: 3, categoryId: "3.5", source: "Resíduos Sólidos",
-    description: "Disposição de resíduos em aterro sanitário", gas: "CH4", inputUnit: "t",
-    emissionFactor: 1.3, emissionFactorUnit: "tCO2e/t resíduo", gwp: 1, isBiomass: false,
-    methodology: "IPCC 2006 Vol.5",
-    years: { [YEARS[0]]: { activityData: 50, emission: 65 }, [YEARS[1]]: { activityData: 44.6, emission: 58 }, [YEARS[2]]: { activityData: 38.5, emission: 50 } },
-  },
-  {
-    id: "10", scope: 3, categoryId: "3.6", source: "Viagens Aéreas",
-    description: "Deslocamentos aéreos de funcionários a negócios", gas: "CO2", inputUnit: "passageiro_km",
-    emissionFactor: 0.000255, emissionFactorUnit: "tCO2e/passageiro-km", gwp: 1, isBiomass: false,
-    methodology: "DEFRA Emission Factors",
-    years: { [YEARS[0]]: { activityData: 333333, emission: 85 }, [YEARS[1]]: { activityData: 352941, emission: 90 }, [YEARS[2]]: { activityData: 294118, emission: 75 } },
-  },
-  {
-    id: "11", scope: 3, categoryId: "3.7", source: "Deslocamento Casa-Trabalho",
-    description: "Commuting diário dos funcionários", gas: "CO2", inputUnit: "km",
-    emissionFactor: 0.00019, emissionFactorUnit: "tCO2e/km", gwp: 1, isBiomass: false,
-    methodology: "GHG Protocol Tool - Commuting",
-    years: { [YEARS[0]]: { activityData: 684211, emission: 130 }, [YEARS[1]]: { activityData: 657895, emission: 125 }, [YEARS[2]]: { activityData: 621053, emission: 118 } },
-  },
-];
-
-export const defaultReductionActions: ReductionAction[] = [
-  { id: "a1", title: "Substituição de frota por veículos elétricos", description: "Substituir 30% da frota diesel por veículos elétricos até o final do período.", scope: 1, categoryId: "combustao_movel", estimatedReduction: 70, status: "em andamento", deadline: `${currentYear + 1}-12-31`, responsible: "Departamento de Logística", investmentBRL: 850000 },
-  { id: "a2", title: "Migração para energia renovável", description: "Contratar 100% de energia de fontes renováveis via mercado livre.", scope: 2, categoryId: "eletricidade_mercado_livre", estimatedReduction: 200, status: "planejada", deadline: `${currentYear + 1}-06-30`, responsible: "Departamento de Facilities", investmentBRL: 120000 },
-  { id: "a3", title: "Programa de eficiência energética", description: "Instalação de LED, automação e sensores de presença em todas as unidades.", scope: 2, categoryId: "eletricidade_grid", estimatedReduction: 80, status: "em andamento", deadline: `${currentYear}-12-31`, responsible: "Engenharia", investmentBRL: 320000 },
-  { id: "a4", title: "Otimização de rotas logísticas", description: "Implementar software de roteirização para reduzir km rodados.", scope: 3, categoryId: "3.4", estimatedReduction: 45, status: "concluída", deadline: `${currentYear}-06-30`, responsible: "Supply Chain", investmentBRL: 75000 },
-  { id: "a5", title: "Programa de trabalho remoto", description: "Expandir home office para reduzir deslocamento de funcionários.", scope: 3, categoryId: "3.7", estimatedReduction: 35, status: "em andamento", deadline: `${currentYear}-12-31`, responsible: "Recursos Humanos", investmentBRL: 45000 },
-  { id: "a6", title: "Substituição de gás refrigerante", description: "Trocar HFC por refrigerantes de baixo GWP nos sistemas de climatização.", scope: 1, categoryId: "emissoes_fugitivas", estimatedReduction: 25, status: "planejada", deadline: `${currentYear + 2}-06-30`, responsible: "Manutenção", investmentBRL: 180000 },
-];
-
-export const defaultTargets: ReductionTarget[] = [
-  { id: "t1", scope: 1, baseYear: YEARS[0], targetYear: currentYear + 5, reductionPercent: 30, type: "absoluta" },
-  { id: "t2", scope: 2, baseYear: YEARS[0], targetYear: currentYear + 5, reductionPercent: 50, type: "absoluta" },
-  { id: "t3", scope: 3, baseYear: YEARS[0], targetYear: currentYear + 5, reductionPercent: 20, type: "absoluta" },
-];
 
 // ========== Funções auxiliares ==========
 
@@ -282,10 +184,6 @@ export function getVariation(current: number, previous: number): number {
   return ((current - previous) / previous) * 100;
 }
 
-export function calculateEmission(activityData: number, emissionFactor: number, gwp: number): number {
-  return (activityData * emissionFactor * gwp) / 1000; // resultado em tCO2e
-}
-
 export function getCategoryLabel(scope: 1 | 2 | 3, categoryId: string): string {
   if (scope === 1) return SCOPE1_CATEGORIES.find(c => c.id === categoryId)?.label || categoryId;
   if (scope === 2) return SCOPE2_CATEGORIES.find(c => c.id === categoryId)?.label || categoryId;
@@ -294,7 +192,7 @@ export function getCategoryLabel(scope: 1 | 2 | 3, categoryId: string): string {
 
 export const SCOPE_LABELS: Record<number, string> = {
   1: "Escopo 1 – Emissões Diretas",
-  2: "Escopo 2 – Energia Elétrica",
+  2: "Escopo 2 – Energia Adquirida",
   3: "Escopo 3 – Outras Emissões Indiretas",
 };
 

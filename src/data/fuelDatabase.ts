@@ -1,6 +1,8 @@
 // ========== Banco de Combustíveis e Fatores de Emissão ==========
 // Baseado em IPCC 2006, MCTI (Inventário Nacional), DEFRA, FGV/PBGHGP
 
+import { DIESEL_BLEND, GASOLINE_BLEND, blendedCo2, type FuelBlend } from "./fuelBlends";
+
 export interface Fuel {
   id: string;
   name: string;
@@ -13,28 +15,38 @@ export interface Fuel {
   n2o_ef: number; // Fator de emissão N2O (kgN2O/unidade)
   co2_biogenic?: number; // CO2 biogênico (kgCO2/unidade)
   source: string;
+  /** Mistura obrigatória: os fatores de CO₂ são calculados por ano em src/data/fuelBlends.ts. */
+  blend?: FuelBlend;
 }
+
+// Unidades: todos os fatores abaixo são kg do gás por unidade do combustível. Os fatores de CH₄ e N₂O
+// da IPCC 2006 são publicados em kg/TJ; aqui já estão convertidos pelo poder calorífico implícito no fator de CO₂.
 
 // ========== Combustíveis Fósseis Líquidos ==========
 export const FOSSIL_LIQUID_FUELS: Fuel[] = [
   {
-    id: "diesel", name: "Óleo Diesel", category: "fossil_liquid", unit: "L",
+    id: "diesel_comercial", name: "Óleo Diesel comercial (com biodiesel)", category: "fossil_liquid", unit: "L",
+    density: 0.84, ...blendedCo2(DIESEL_BLEND, 2026), ch4_ef: 0.000139, n2o_ef: 0.000139,
+    blend: DIESEL_BLEND, source: "MCTI / IPCC 2006 / mistura obrigatória CNPE"
+  },
+  {
+    id: "diesel", name: "Óleo Diesel (puro, sem biodiesel)", category: "fossil_liquid", unit: "L",
     density: 0.84, co2_ef: 2.6030, ch4_ef: 0.000139, n2o_ef: 0.000139,
     source: "MCTI / IPCC 2006"
   },
   {
     id: "gasolina_c", name: "Gasolina C (com etanol)", category: "fossil_liquid", unit: "L",
-    density: 0.742, co2_ef: 1.8634, ch4_ef: 0.000257, n2o_ef: 0.000080,
-    co2_biogenic: 0.4659, source: "MCTI / IPCC 2006"
+    density: 0.742, ...blendedCo2(GASOLINE_BLEND, 2026), ch4_ef: 0.000257, n2o_ef: 0.000080,
+    blend: GASOLINE_BLEND, source: "MCTI / IPCC 2006 / mistura obrigatória CNPE"
   },
   {
     id: "gasolina_a", name: "Gasolina A (pura)", category: "fossil_liquid", unit: "L",
-    density: 0.742, co2_ef: 2.2117, ch4_ef: 0.000257, n2o_ef: 0.000080,
+    density: 0.742, co2_ef: 2.2120, ch4_ef: 0.000257, n2o_ef: 0.000080,
     source: "MCTI / IPCC 2006"
   },
   {
     id: "gnv", name: "GNV (Gás Natural Veicular)", category: "fossil_gas", unit: "m3",
-    co2_ef: 2.0520, ch4_ef: 0.000092, n2o_ef: 0.000003,
+    co2_ef: 2.0520, ch4_ef: 0.00337, n2o_ef: 0.00011,
     source: "MCTI / IPCC 2006"
   },
   {
@@ -82,17 +94,17 @@ export const FOSSIL_GAS_FUELS: Fuel[] = [
 export const FOSSIL_SOLID_FUELS: Fuel[] = [
   {
     id: "carvao_mineral", name: "Carvão Mineral", category: "fossil_solid", unit: "t",
-    co2_ef: 2268.0, ch4_ef: 0.01, n2o_ef: 0.0015,
+    co2_ef: 2268.0, ch4_ef: 0.240, n2o_ef: 0.0360,
     source: "MCTI / IPCC 2006"
   },
   {
     id: "coque_petroleo", name: "Coque de Petróleo", category: "fossil_solid", unit: "t",
-    co2_ef: 3190.0, ch4_ef: 0.01, n2o_ef: 0.0015,
+    co2_ef: 3190.0, ch4_ef: 0.0981, n2o_ef: 0.0196,
     source: "MCTI / IPCC 2006"
   },
   {
     id: "coque_carvao", name: "Coque de Carvão Mineral", category: "fossil_solid", unit: "t",
-    co2_ef: 2822.0, ch4_ef: 0.01, n2o_ef: 0.0015,
+    co2_ef: 2822.0, ch4_ef: 0.264, n2o_ef: 0.0396,
     source: "MCTI / IPCC 2006"
   },
 ];
@@ -102,12 +114,12 @@ export const BIOMASS_FUELS: Fuel[] = [
   {
     id: "etanol", name: "Etanol Hidratado", category: "biomass", unit: "L",
     density: 0.809, co2_ef: 0, ch4_ef: 0.000062, n2o_ef: 0.000025,
-    co2_biogenic: 1.4560, source: "MCTI / IPCC 2006"
+    co2_biogenic: 1.4570, source: "MCTI / IPCC 2006"
   },
   {
     id: "etanol_anidro", name: "Etanol Anidro", category: "biomass", unit: "L",
     density: 0.791, co2_ef: 0, ch4_ef: 0.000062, n2o_ef: 0.000025,
-    co2_biogenic: 1.5310, source: "MCTI / IPCC 2006"
+    co2_biogenic: 1.5260, source: "MCTI / IPCC 2006"
   },
   {
     id: "biodiesel", name: "Biodiesel (B100)", category: "biomass", unit: "L",
@@ -116,22 +128,22 @@ export const BIOMASS_FUELS: Fuel[] = [
   },
   {
     id: "lenha", name: "Lenha", category: "biomass", unit: "t",
-    co2_ef: 0, ch4_ef: 0.30, n2o_ef: 0.004,
+    co2_ef: 0, ch4_ef: 0.431, n2o_ef: 0.0574,
     co2_biogenic: 1608.0, source: "MCTI / IPCC 2006"
   },
   {
     id: "bagaco_cana", name: "Bagaço de Cana", category: "biomass", unit: "t",
-    co2_ef: 0, ch4_ef: 0.30, n2o_ef: 0.004,
+    co2_ef: 0, ch4_ef: 0.344, n2o_ef: 0.0459,
     co2_biogenic: 1147.0, source: "MCTI / IPCC 2006"
   },
   {
     id: "carvao_vegetal", name: "Carvão Vegetal", category: "biomass", unit: "t",
-    co2_ef: 0, ch4_ef: 0.20, n2o_ef: 0.001,
+    co2_ef: 0, ch4_ef: 5.12, n2o_ef: 0.1024,
     co2_biogenic: 2867.0, source: "MCTI / IPCC 2006"
   },
   {
     id: "licor_negro", name: "Licor Negro", category: "biomass", unit: "t",
-    co2_ef: 0, ch4_ef: 0.30, n2o_ef: 0.004,
+    co2_ef: 0, ch4_ef: 0.0374, n2o_ef: 0.0249,
     co2_biogenic: 1188.0, source: "MCTI / IPCC 2006"
   },
 ];
@@ -145,15 +157,16 @@ export const ALL_FUELS: Fuel[] = [
 ];
 
 // ========== Fatores de emissão do SIN (Sistema Interligado Nacional) ==========
-// Fonte: MCTI - Fatores de emissão para cálculo de Escopo 2
+// Média anual do fator médio mensal publicado pelo MCTI, em tCO₂/MWh. Só entram anos já fechados pelo MCTI:
+// o ano corrente fica sem fator até a publicação (ou até o cadastro no painel de administração).
+// A partir de janeiro de 2025 o MCTI ampliou a base de cálculo, o que afeta a comparação com anos anteriores.
 export const SIN_EMISSION_FACTORS: Record<number, number> = {
-  2020: 0.0617, // tCO2/MWh
-  2021: 0.0740,
+  2020: 0.0617,
+  2021: 0.1264,
   2022: 0.0426,
-  2023: 0.0568,
-  2024: 0.0817,
-  2025: 0.0750,
-  2026: 0.0700,
+  2023: 0.0385,
+  2024: 0.0545,
+  2025: 0.0461,
 };
 
 // ========== Gases refrigerantes (Escopo 1 - Fugitivas) ==========
@@ -165,15 +178,15 @@ export interface Refrigerant {
 }
 
 export const REFRIGERANTS: Refrigerant[] = [
-  { id: "hfc_134a", name: "HFC-134a (R-134a)", gwp: 1430, source: "AR5 IPCC" },
-  { id: "hfc_32", name: "HFC-32 (R-32)", gwp: 675, source: "AR5 IPCC" },
-  { id: "hfc_125", name: "HFC-125 (R-125)", gwp: 3500, source: "AR5 IPCC" },
-  { id: "hfc_143a", name: "HFC-143a (R-143a)", gwp: 4470, source: "AR5 IPCC" },
-  { id: "hfc_152a", name: "HFC-152a (R-152a)", gwp: 124, source: "AR5 IPCC" },
-  { id: "hfc_227ea", name: "HFC-227ea", gwp: 3220, source: "AR5 IPCC" },
-  { id: "r_404a", name: "R-404A (mistura)", gwp: 3922, source: "AR5 IPCC" },
-  { id: "r_407c", name: "R-407C (mistura)", gwp: 1774, source: "AR5 IPCC" },
-  { id: "r_410a", name: "R-410A (mistura)", gwp: 2088, source: "AR5 IPCC" },
+  { id: "hfc_134a", name: "HFC-134a (R-134a)", gwp: 1300, source: "AR5 IPCC" },
+  { id: "hfc_32", name: "HFC-32 (R-32)", gwp: 677, source: "AR5 IPCC" },
+  { id: "hfc_125", name: "HFC-125 (R-125)", gwp: 3170, source: "AR5 IPCC" },
+  { id: "hfc_143a", name: "HFC-143a (R-143a)", gwp: 4800, source: "AR5 IPCC" },
+  { id: "hfc_152a", name: "HFC-152a (R-152a)", gwp: 138, source: "AR5 IPCC" },
+  { id: "hfc_227ea", name: "HFC-227ea", gwp: 3350, source: "AR5 IPCC" },
+  { id: "r_404a", name: "R-404A (mistura)", gwp: 3943, source: "AR5 IPCC" },
+  { id: "r_407c", name: "R-407C (mistura)", gwp: 1624, source: "AR5 IPCC" },
+  { id: "r_410a", name: "R-410A (mistura)", gwp: 1924, source: "AR5 IPCC" },
   { id: "r_507a", name: "R-507A (mistura)", gwp: 3985, source: "AR5 IPCC" },
   { id: "sf6", name: "SF₆ (Hexafluoreto de Enxofre)", gwp: 23500, source: "AR5 IPCC" },
   { id: "co2_extintores", name: "CO₂ (Extintores)", gwp: 1, source: "AR5 IPCC" },
@@ -191,16 +204,16 @@ export const VEHICLE_TYPES: VehicleType[] = [
   { id: "carro_leve_etanol", name: "Automóvel Leve – Etanol", defaultFuelId: "etanol" },
   { id: "carro_leve_flex", name: "Automóvel Leve – Flex (Gasolina C)", defaultFuelId: "gasolina_c" },
   { id: "carro_leve_gnv", name: "Automóvel Leve – GNV", defaultFuelId: "gnv" },
-  { id: "carro_leve_diesel", name: "Automóvel Leve – Diesel", defaultFuelId: "diesel" },
-  { id: "caminhao_leve", name: "Caminhão Leve", defaultFuelId: "diesel" },
-  { id: "caminhao_medio", name: "Caminhão Médio", defaultFuelId: "diesel" },
-  { id: "caminhao_pesado", name: "Caminhão Pesado", defaultFuelId: "diesel" },
-  { id: "onibus", name: "Ônibus", defaultFuelId: "diesel" },
+  { id: "carro_leve_diesel", name: "Automóvel Leve – Diesel", defaultFuelId: "diesel_comercial" },
+  { id: "caminhao_leve", name: "Caminhão Leve", defaultFuelId: "diesel_comercial" },
+  { id: "caminhao_medio", name: "Caminhão Médio", defaultFuelId: "diesel_comercial" },
+  { id: "caminhao_pesado", name: "Caminhão Pesado", defaultFuelId: "diesel_comercial" },
+  { id: "onibus", name: "Ônibus", defaultFuelId: "diesel_comercial" },
   { id: "motocicleta", name: "Motocicleta", defaultFuelId: "gasolina_c" },
   { id: "empilhadeira_glp", name: "Empilhadeira – GLP", defaultFuelId: "glp" },
-  { id: "empilhadeira_diesel", name: "Empilhadeira – Diesel", defaultFuelId: "diesel" },
-  { id: "trator", name: "Trator / Máquina Agrícola", defaultFuelId: "diesel" },
-  { id: "embarcacao", name: "Embarcação", defaultFuelId: "diesel" },
+  { id: "empilhadeira_diesel", name: "Empilhadeira – Diesel", defaultFuelId: "diesel_comercial" },
+  { id: "trator", name: "Trator / Máquina Agrícola", defaultFuelId: "diesel_comercial" },
+  { id: "embarcacao", name: "Embarcação", defaultFuelId: "diesel_comercial" },
 ];
 
 // ========== Tipos de transporte para Escopo 3 ==========

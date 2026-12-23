@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useOrganization } from "@/contexts/OrganizationContext";
-import { supabase } from "@/integrations/supabase/client";
+import { createOrganization } from "@/lib/createOrganization";
+import { ROLE_LABELS } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { Building2, Plus, LogOut, ArrowRight, Crown } from "lucide-react";
@@ -27,40 +28,22 @@ export default function SelectOrg() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !session?.user) return;
+    const year = new Date().getFullYear();
     setCreating(true);
-    const { data, error } = await supabase
-      .from("organizations")
-      .insert({
-        name: name.trim(),
-        cnpj: cnpj.trim(),
-        created_by: session.user.id,
-        responsible_email: session.user.email || "",
-        inventory_years: [new Date().getFullYear() - 2, new Date().getFullYear() - 1, new Date().getFullYear()],
-        base_year: new Date().getFullYear() - 2,
-      })
-      .select()
-      .single();
-    setCreating(false);
-    if (error) {
-      toast({ title: "Erro ao criar empresa", description: error.message, variant: "destructive" });
+    const id = await createOrganization({
+      name: name.trim(), cnpj: cnpj.trim(), sector: "", responsible_person: "", responsible_email: session.user.email ?? "",
+      consolidation_approach: "controle_operacional", base_year: year - 2, inventory_years: [year - 2, year - 1, year],
+    }, session.user.id);
+    if (!id) {
+      setCreating(false);
+      toast({ title: "Não foi possível criar a empresa", description: "Verifique sua conexão e tente novamente.", variant: "destructive" });
       return;
     }
-    toast({ title: "Empresa criada com sucesso" });
-    setOpen(false);
-    setName("");
-    setCnpj("");
+    setCurrentOrg(id);
     await refreshOrgs();
-    if (data) {
-      setCurrentOrg(data.id);
-      navigate("/", { replace: true });
-    }
-  };
-
-  const ROLE_LABELS: Record<string, string> = {
-    owner: "Proprietário",
-    admin: "Administrador",
-    editor: "Editor",
-    viewer: "Visualizador",
+    setCreating(false);
+    toast({ title: "Empresa criada" });
+    navigate("/", { replace: true });
   };
 
   return (
@@ -93,8 +76,8 @@ export default function SelectOrg() {
 
         <div className="grid gap-3">
           {organizations.map(org => (
-            <Card key={org.id} className="hover:border-primary transition cursor-pointer" onClick={() => handleSelect(org.id)}>
-              <CardContent className="py-4 flex items-center justify-between gap-3">
+            <Card key={org.id} className="hover:border-primary focus-within:border-primary transition">
+              <button type="button" className="flex w-full items-center justify-between gap-3 px-6 py-4 text-left" onClick={() => handleSelect(org.id)}>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-medium truncate">{org.name || "(sem nome)"}</h3>
@@ -104,7 +87,7 @@ export default function SelectOrg() {
                   {org.sector && <p className="text-xs text-muted-foreground">{org.sector}</p>}
                 </div>
                 <ArrowRight className="h-4 w-4 text-muted-foreground" />
-              </CardContent>
+              </button>
             </Card>
           ))}
         </div>
@@ -118,16 +101,16 @@ export default function SelectOrg() {
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Criar Nova Empresa</DialogTitle>
-                <CardDescription>Você será o proprietário e poderá convidar outras pessoas depois.</CardDescription>
+                <DialogDescription>Você será o proprietário e poderá convidar outras pessoas depois.</DialogDescription>
               </DialogHeader>
               <form onSubmit={handleCreate} className="space-y-4">
                 <div className="space-y-2">
-                  <Label>Nome da Empresa *</Label>
-                  <Input value={name} onChange={e => setName(e.target.value)} required placeholder="Ex: Acme Industrial Ltda" />
+                  <Label htmlFor="org-name">Nome da Empresa *</Label>
+                  <Input id="org-name" value={name} onChange={e => setName(e.target.value)} required placeholder="Ex: Acme Industrial Ltda" />
                 </div>
                 <div className="space-y-2">
-                  <Label>CNPJ (opcional)</Label>
-                  <Input value={cnpj} onChange={e => setCnpj(e.target.value)} placeholder="00.000.000/0001-00" />
+                  <Label htmlFor="org-cnpj">CNPJ (opcional)</Label>
+                  <Input id="org-cnpj" value={cnpj} onChange={e => setCnpj(e.target.value)} placeholder="00.000.000/0001-00" />
                 </div>
                 <DialogFooter>
                   <Button type="submit" disabled={creating}>{creating ? "Criando..." : "Criar"}</Button>

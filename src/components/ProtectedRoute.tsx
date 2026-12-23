@@ -1,5 +1,7 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import LoadError from "@/components/LoadError";
+import { Button } from "@/components/ui/button";
 import { requiredEntryPath } from "@/lib/entryRoute";
 
 export default function ProtectedRoute({
@@ -11,7 +13,7 @@ export default function ProtectedRoute({
   requireOrg?: boolean;
   requireSuperAdmin?: boolean;
 }) {
-  const { session, loading, organizations, currentOrgId, isSuperAdmin } = useOrganization();
+  const { session, loading, organizations, currentOrgId, isSuperAdmin, loadError, refreshOrgs, signOut } = useOrganization();
   const location = useLocation();
 
   if (loading) {
@@ -23,7 +25,13 @@ export default function ProtectedRoute({
   }
 
   if (!session) {
-    return <Navigate to="/auth" state={{ from: location.pathname }} replace />;
+    return <Navigate to={location.pathname === "/" ? "/auth" : `/auth?redirect=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  }
+
+  if (loadError) {
+    return <LoadError title="Não foi possível carregar suas empresas" description="Seus dados continuam salvos. Verifique a conexão e tente novamente." onRetry={refreshOrgs}>
+      <Button variant="outline" onClick={signOut}>Sair</Button>
+    </LoadError>;
   }
 
   if (requireSuperAdmin && !isSuperAdmin) {

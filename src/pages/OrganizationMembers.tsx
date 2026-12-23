@@ -10,8 +10,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { ArrowLeft, UserPlus, Trash2, Copy, Check, RefreshCw, Ban } from "lucide-react";
+import { ArrowLeft, UserPlus, Copy, Check, RefreshCw, Ban } from "lucide-react";
 import { daysUntilExpiry, inviteStatus, newExpiryDate, normalizeEmail, validateInvite } from "@/lib/invitations";
+import { ROLE_LABELS } from "@/lib/roles";
+import ConfirmDelete from "@/components/ConfirmDelete";
 import OrgAuditTrail from "@/components/OrgAuditTrail";
 
 interface Member {
@@ -19,7 +21,7 @@ interface Member {
   user_id: string;
   role: OrgRole;
   created_at: string;
-  email?: string;
+  email: string | null;
 }
 
 interface Invitation {
@@ -33,18 +35,12 @@ interface Invitation {
   created_at: string;
 }
 
-const ROLE_LABELS: Record<OrgRole, string> = {
-  owner: "Proprietário",
-  admin: "Administrador",
-  editor: "Editor",
-  viewer: "Visualizador",
-};
-
 export default function OrganizationMembers() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnPath = searchParams.get("from") === "clients" ? "/clientes" : "/";
-  const { currentOrg, currentOrgId, canManage, role } = useOrganization();
+  const { currentOrg, currentOrgId, canManage, session } = useOrganization();
+  const [loadError, setLoadError] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -54,12 +50,15 @@ export default function OrganizationMembers() {
 
   const load = useCallback(async () => {
     if (!currentOrgId) return;
-    const [{ data: m }, { data: inv }] = await Promise.all([
-      supabase.from("organization_members").select("*").eq("organization_id", currentOrgId),
+    const [memberRows, inviteRows, emails] = await Promise.all([
+      supabase.from("organization_members").select("*").eq("organization_id", currentOrgId).order("created_at"),
       supabase.from("organization_invitations").select("*").eq("organization_id", currentOrgId).order("created_at", { ascending: false }),
+      supabase.rpc("organization_member_emails", { _org_id: currentOrgId }),
     ]);
-    setMembers((m || []) as Member[]);
-    setInvitations((inv || []) as Invitation[]);
+    setLoadError(!!memberRows.error || !!inviteRows.error);
+    const emailOf = new Map((emails.data ?? []).map(row => [row.user_id, row.email]));
+    setMembers((memberRows.data ?? []).map(m => ({ ...m, email: emailOf.get(m.user_id) ?? null })));
+    setInvitations(inviteRows.data ?? []);
   }, [currentOrgId]);
 
   useEffect(() => { load(); }, [load]);
@@ -67,7 +66,7 @@ export default function OrganizationMembers() {
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentOrgId || !inviteEmail.trim()) return;
-    const problem = validateInvite(inviteEmail, invitations);
+    const problem = validateInvite(inviteEmail, invitations, members.flatMap(m => m.email ? [m.email] : []));
     if (problem) { toast({ title: "Convite não criado", description: problem, variant: "destructive" }); return; }
     setInviting(true);
     const { data: { user } } = await supabase.auth.getUser();
@@ -79,7 +78,7 @@ export default function OrganizationMembers() {
     });
     setInviting(false);
     if (error) {
-      toast({ title: "Erro ao criar convite", description: error.message, variant: "destructive" });
+      toast({ title: "Erro ao criar convite", description: "Confira sua permissão e tente novamente.", variant: "destructive" });
       return;
     }
     toast({ title: "Convite criado", description: "Compartilhe o link de aceitação com a pessoa." });
@@ -87,43 +86,34 @@ export default function OrganizationMembers() {
     load();
   };
 
-  const handleRoleChange = async (memberId: string, newRole: OrgRole) => {
-    const { error } = await supabase.from("organization_members").update({ role: newRole }).eq("id", memberId);
-    if (error) {
-      toast({ title: "Erro ao alterar papel", variant: "destructive" });
+  // Uma escrita barrada por permissão não gera erro, apenas não altera nenhuma linha.
+  const report = (result: { data: unknown[] | null; error: { code?: string; message: string } | null }, failure: string, success: { title: string; description?: string }) => {
+    if (result.error || !result.data?.length) {
+      toast({ title: failure, description: result.error?.code === "P0001" ? result.error.message : "Confira sua permissão e tente novamente.", variant: "destructive" });
       return;
     }
-    toast({ title: "Papel atualizado" });
+    toast(success);
     load();
   };
 
-  const handleRemoveMember = async (memberId: string) => {
-    const { error } = await supabase.from("organization_members").delete().eq("id", memberId);
-    if (error) {
-      toast({ title: "Erro ao remover membro", variant: "destructive" });
-      return;
-    }
-    toast({ title: "Membro removido" });
-    load();
-  };
+  const handleRoleChange = async (memberId: string, newRole: OrgRole) =>
+    report(await supabase.from("organization_members").update({ role: newRole }).eq("id", memberId).select("id"), "Papel não alterado", { title: "Papel atualizado" });
 
-  const handleRevokeInvitation = async (id: string) => {
-    const { error } = await supabase.from("organization_invitations").update({ revoked_at: new Date().toISOString() }).eq("id", id);
-    if (error) { toast({ title: "Erro ao revogar convite", variant: "destructive" }); return; }
-    toast({ title: "Convite revogado", description: "O link deixa de funcionar imediatamente." });
-    load();
-  };
+  const handleRemoveMember = async (memberId: string) =>
+    report(await supabase.from("organization_members").delete().eq("id", memberId).select("id"), "Membro não removido", { title: "Membro removido" });
 
-  const handleRenewInvitation = async (id: string) => {
-    const { error } = await supabase.from("organization_invitations").update({ expires_at: newExpiryDate() }).eq("id", id);
-    if (error) { toast({ title: "Erro ao renovar convite", variant: "destructive" }); return; }
-    toast({ title: "Convite renovado", description: "Válido por mais 14 dias." });
-    load();
-  };
+  const handleRevokeInvitation = async (id: string) =>
+    report(await supabase.from("organization_invitations").update({ revoked_at: new Date().toISOString() }).eq("id", id).select("id"), "Convite não revogado", { title: "Convite revogado", description: "O link deixa de funcionar imediatamente." });
 
-  const copyInviteLink = (token: string) => {
+  const handleRenewInvitation = async (id: string) =>
+    report(await supabase.from("organization_invitations").update({ expires_at: newExpiryDate() }).eq("id", id).select("id"), "Convite não renovado", { title: "Convite renovado", description: "Válido por mais 14 dias." });
+
+  const copyInviteLink = async (token: string) => {
     const url = `${window.location.origin}/invite/${token}`;
-    navigator.clipboard.writeText(url);
+    try { await navigator.clipboard.writeText(url); } catch {
+      toast({ title: "Copie o link do convite", description: url });
+      return;
+    }
     setCopiedToken(token);
     setTimeout(() => setCopiedToken(null), 2000);
     toast({ title: "Link copiado", description: "Compartilhe com o convidado" });
@@ -158,7 +148,7 @@ export default function OrganizationMembers() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Convidar nova pessoa</CardTitle>
-            <CardDescription>O convidado precisa criar uma conta com este e-mail e abrir o link.</CardDescription>
+            <CardDescription>O aplicativo não envia e-mail: depois de criar o convite, copie o link na lista abaixo e mande para a pessoa. Ela precisa entrar com este mesmo e-mail.</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-3">
@@ -167,9 +157,9 @@ export default function OrganizationMembers() {
                 <Input id="invite-email" type="email" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} placeholder="pessoa@empresa.com" required />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Papel</Label>
+                <Label htmlFor="invite-role" className="text-xs">Papel</Label>
                 <Select value={inviteRole} onValueChange={v => setInviteRole(v as OrgRole)}>
-                  <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="invite-role" className="w-[160px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="admin">Administrador</SelectItem>
                     <SelectItem value="editor">Editor</SelectItem>
@@ -178,9 +168,9 @@ export default function OrganizationMembers() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs invisible sm:visible">.</Label>
+                <span aria-hidden className="block h-4" />
                 <Button type="submit" disabled={inviting} className="gap-2 w-full sm:w-auto">
-                  <UserPlus className="h-4 w-4" />{inviting ? "Enviando..." : "Convidar"}
+                  <UserPlus className="h-4 w-4" />{inviting ? "Criando…" : "Criar convite"}
                 </Button>
               </div>
             </form>
@@ -190,10 +180,11 @@ export default function OrganizationMembers() {
         <Card>
           <CardHeader><CardTitle className="text-base">Membros ativos ({members.length})</CardTitle></CardHeader>
           <CardContent>
+            {loadError && <p role="alert" className="mb-3 text-sm text-destructive">Não foi possível carregar membros e convites. Recarregue a página.</p>}
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Usuário (ID)</TableHead>
+                  <TableHead>Pessoa</TableHead>
                   <TableHead>Papel</TableHead>
                   <TableHead>Desde</TableHead>
                   <TableHead className="w-20">Ações</TableHead>
@@ -202,13 +193,13 @@ export default function OrganizationMembers() {
               <TableBody>
                 {members.map(m => (
                   <TableRow key={m.id}>
-                    <TableCell className="font-mono text-xs">{m.user_id.slice(0, 8)}…</TableCell>
+                    <TableCell className="text-sm">{m.email ?? <span className="font-mono text-xs">ID {m.user_id.slice(0, 8)}…</span>}{m.user_id === session?.user.id && <Badge variant="secondary" className="ml-2 text-[10px]">Você</Badge>}</TableCell>
                     <TableCell>
                       {m.role === "owner" ? (
                         <Badge>Proprietário</Badge>
                       ) : (
                         <Select value={m.role} onValueChange={v => handleRoleChange(m.id, v as OrgRole)}>
-                          <SelectTrigger className="w-[140px] h-8 text-xs"><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label={`Papel de ${m.email ?? "membro"}`} className="w-[140px] h-8 text-xs"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="admin">Administrador</SelectItem>
                             <SelectItem value="editor">Editor</SelectItem>
@@ -222,9 +213,8 @@ export default function OrganizationMembers() {
                     </TableCell>
                     <TableCell>
                       {m.role !== "owner" && (
-                        <Button size="icon" variant="ghost" className="text-destructive h-8 w-8" onClick={() => handleRemoveMember(m.id)}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                        <ConfirmDelete name={m.email ?? "Membro"} title="Remover esta pessoa?" confirmLabel="Remover acesso"
+                          description="perde o acesso a esta empresa imediatamente. Os lançamentos feitos por ela são mantidos." onConfirm={() => handleRemoveMember(m.id)} />
                       )}
                     </TableCell>
                   </TableRow>
@@ -272,7 +262,7 @@ export default function OrganizationMembers() {
                       <TableCell>
                         <div className="flex gap-1">
                           {pending && (
-                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => copyInviteLink(inv.token)} title="Copiar link">
+                            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => copyInviteLink(inv.token)} title="Copiar link" aria-label={`Copiar link do convite de ${inv.email}`}>
                               {copiedToken === inv.token ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
                             </Button>
                           )}

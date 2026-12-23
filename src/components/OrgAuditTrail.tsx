@@ -19,6 +19,7 @@ const TABLE_LABELS: Record<string, string> = {
   reduction_targets: "Meta",
   production_data: "Produção",
   period_entries: "Lançamento periódico",
+  monthly_targets: "Meta mensal",
   verification_certificates: "Certificado",
   organization_members: "Membro",
   organization_invitations: "Convite",

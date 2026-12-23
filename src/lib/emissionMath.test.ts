@@ -92,12 +92,19 @@ describe("combustão (GHG Protocol)", () => {
     const created = combustionSources(fuel("etanol"), { ...input, activity: { 2024: 10000 } });
     expect(created).toHaveLength(2);
     expect(getScopeTotal(created, 1, 2024)).toBeCloseTo(10000 * (0.000062 * 28 + 0.000025 * 265) / 1000, 9);
-    expect(getBiomassTotal(created, 2024)).toBeCloseTo(14.56, 9);
+    expect(getBiomassTotal(created, 2024)).toBeCloseTo(14.57, 9);
   });
   it("gasolina C: parte fóssil no Escopo 1 e fração de etanol como CO₂ biogênico", () => {
     const created = combustionSources(fuel("gasolina_c"), { ...input, activity: { 2024: 1000 } });
-    expect(getScopeTotal(created, 1, 2024)).toBeCloseTo((1.8634 + 0.000257 * 28 + 0.00008 * 265), 9);
-    expect(getBiomassTotal(created, 2024)).toBeCloseTo(0.4659, 9);
+    expect(getScopeTotal(created, 1, 2024)).toBeCloseTo((2.212 * 0.73 + 0.000257 * 28 + 0.00008 * 265), 9);
+    expect(getBiomassTotal(created, 2024)).toBeCloseTo(1.526 * 0.27, 9);
+  });
+  it("diesel B e gasolina C usam a mistura de cada ano", () => {
+    const created = combustionSources(fuel("gasolina_c"), { ...input, activity: { 2024: 1000, 2026: 1000 } });
+    const fossil = created.find(s => !s.isBiomass)!;
+    expect(fossil.years[2026].emission).toBeLessThan(fossil.years[2024].emission);
+    expect(fossil.years[2024].emissionFactor).toBeCloseTo(2.212 * 0.73 + 0.000257 * 28 + 0.00008 * 265, 9);
+    expect(getBiomassTotal(created, 2026)).toBeCloseTo(1.526 * 0.3083, 9);
   });
   it("recalcular a fonte gerada preserva CH₄ e N₂O", () => {
     const [only] = combustionSources(fuel("diesel"), { ...input, activity: { 2024: 1000 } });

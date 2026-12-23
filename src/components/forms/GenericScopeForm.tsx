@@ -1,23 +1,20 @@
 import { useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Calculator, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Trash2, Plus, Calculator } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { SourceFormCard, SourceList, YearFields, sortedYears, type SourceFormProps } from "@/components/forms/SourceFormParts";
 import { TRANSPORT_MODES, WASTE_TYPES } from "@/data/fuelDatabase";
-import { EmissionSource, YEARS, GHG_GASES, INPUT_UNITS, type GHGGas } from "@/data/ghgData";
-import { emissionTonnes, type FactorMass } from "@/lib/emissionMath";
+import { GHG_GASES, INPUT_UNITS, type GHGGas } from "@/data/ghgData";
 import { useReferenceData } from "@/hooks/useReferenceData";
-import { useToast } from "@/hooks/use-toast";
-import { type LucideIcon } from "lucide-react";
+import { toast } from "@/hooks/use-toast";
+import { emissionTonnes, type FactorMass } from "@/lib/emissionMath";
+import { factorProblem, numberFrom, parseYearInputs, type YearText } from "@/lib/yearInputs";
 
-interface Props {
-  sources: EmissionSource[];
-  onAddSource: (source: EmissionSource) => void;
-  onRemoveSource: (id: string) => void;
+interface Props extends SourceFormProps {
   scope: 1 | 2 | 3;
   categoryId: string;
   title: string;
@@ -26,224 +23,143 @@ interface Props {
   iconColor?: string;
   showTransportHelper?: boolean;
   showWasteHelper?: boolean;
-  years?: number[];
 }
 
+const number = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+const BLANK = { name: "", description: "", gas: "CO2" as GHGGas, unit: "tCO2e", factor: "", mass: "kg" as FactorMass, methodology: "", transport: "", waste: "", biogenic: false };
+
 export default function GenericScopeForm({
-  sources, onAddSource, onRemoveSource,
-  scope, categoryId, title, description: desc, icon: Icon, iconColor = "text-scope3",
-  showTransportHelper, showWasteHelper,
-  years: yearsProp,
+  sources, onAddSource, onRemoveSource, scope, categoryId, title, description, icon, iconColor = "text-scope3",
+  showTransportHelper, showWasteHelper, years,
 }: Props) {
-  const formYears = (yearsProp && yearsProp.length > 0 ? yearsProp : YEARS).slice().sort((a, b) => a - b);
-  const latestYear = formYears[formYears.length - 1];
-  const { toast } = useToast();
-  const [open, setOpen] = useState(false);
-  const [sourceName, setSourceName] = useState("");
-  const [sourceDesc, setSourceDesc] = useState("");
-  const [gas, setGas] = useState<GHGGas>("CO2");
-  const [inputUnit, setInputUnit] = useState("tCO2e");
-  const [emissionFactor, setEmissionFactor] = useState("1");
-  const [mass, setMass] = useState<FactorMass>("kg");
-  const [methodology, setMethodology] = useState("");
-  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(formYears.map(y => [y, ""])));
-
-  // Transport/waste helpers
-  const [selectedTransport, setSelectedTransport] = useState("");
-  const [selectedWaste, setSelectedWaste] = useState("");
-
+  const formYears = sortedYears(years);
   const { getGwp } = useReferenceData();
-  const gwp = getGwp(gas);
-  const ef = parseFloat(emissionFactor) || 0;
-  // Fator em massa do próprio gás quando há GWP a aplicar; em CO₂e quando o gás é CO₂
-  const factorUnit = `${mass}${gwp === 1 ? "CO2e" : gas}/${inputUnit}`;
-  const spec = { inputUnit, emissionFactor: ef, emissionFactorUnit: factorUnit, gwp };
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [state, setState] = useState(BLANK);
+  const [yearData, setYearData] = useState<YearText>({});
+  const set = (update: Partial<typeof BLANK>) => setState(previous => ({ ...previous, ...update }));
 
-  const resetForm = () => {
-    setSourceName(""); setSourceDesc(""); setGas("CO2"); setInputUnit("tCO2e");
-    setEmissionFactor("1"); setMass("kg"); setMethodology(""); setSelectedTransport(""); setSelectedWaste("");
-    setYearData(Object.fromEntries(formYears.map(y => [y, ""])));
+  // Dado já em tCO₂e: o valor digitado é a própria emissão, sem gás, fator ou GWP a aplicar.
+  const direct = state.unit === "tCO2e";
+  const gwp = direct ? 1 : getGwp(state.gas);
+  const factorUnit = direct ? "tCO2e/tCO2e" : `${state.mass}${state.gas === "CO2" ? "CO2e" : state.gas}/${state.unit}`;
+  const spec = { inputUnit: state.unit, emissionFactor: direct ? 1 : numberFrom(state.factor) ?? 0, emissionFactorUnit: factorUnit, gwp };
+  const id = (field: string) => `generic-${categoryId}-${field}`;
+
+  const applyTransport = (transportId: string) => {
+    const mode = TRANSPORT_MODES.find(m => m.id === transportId);
+    if (mode) set({ transport: transportId, name: state.name || mode.name, gas: "CO2", unit: mode.unit, mass: "kg", factor: String(mode.ef), methodology: mode.source });
+  };
+  const applyWaste = (wasteId: string) => {
+    const waste = WASTE_TYPES.find(w => w.id === wasteId);
+    if (waste) set({ waste: wasteId, name: state.name || `${waste.name} – ${waste.treatment}`, gas: "CO2", unit: "t", mass: "t", factor: String(waste.ef), methodology: waste.source });
   };
 
-  const applyTransport = (id: string) => {
-    const t = TRANSPORT_MODES.find(m => m.id === id);
-    if (!t) return;
-    setSelectedTransport(id);
-    setSourceName(prev => prev || t.name);
-    setInputUnit(t.unit);
-    setMass("kg");
-    setEmissionFactor(String(t.ef));
-    setMethodology(t.source);
-  };
-
-  const applyWaste = (id: string) => {
-    const w = WASTE_TYPES.find(t => t.id === id);
-    if (!w) return;
-    setSelectedWaste(id);
-    setSourceName(prev => prev || `${w.name} – ${w.treatment}`);
-    setInputUnit("t");
-    setMass("t");
-    setEmissionFactor(String(w.ef));
-    setMethodology(w.source);
-  };
-
-  const handleSubmit = () => {
-    if (!sourceName.trim()) {
-      toast({ title: "Campos obrigatórios", description: "Preencha o nome da fonte.", variant: "destructive" });
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const { activity, error } = parseYearInputs(yearData, formYears);
+    const problem = !state.name.trim() ? "Informe o nome da fonte." : (!direct && factorProblem(state.factor)) || error;
+    if (problem) {
+      toast({ title: "Confira os dados", description: problem, variant: "destructive" });
       return;
     }
-    const years: EmissionSource["years"] = {};
-    for (const y of formYears) {
-      const ad = parseFloat(yearData[y] || "0") || 0;
-      years[y] = { activityData: ad, emission: emissionTonnes(ad, spec) };
-    }
-    onAddSource({
-      id: crypto.randomUUID(), scope, categoryId, source: sourceName.trim(),
-      description: sourceDesc.trim(), gas, inputUnit, emissionFactor: ef,
-      emissionFactorUnit: factorUnit, gwp, years, isBiomass: false,
-      methodology: methodology || "Informado pelo usuário",
+    setSaving(true);
+    const saved = await onAddSource({
+      id: crypto.randomUUID(), scope, categoryId, source: state.name.trim(), description: state.description.trim(),
+      gas: direct ? "CO2" : state.gas, ...spec, isBiomass: state.biogenic, methodology: state.methodology.trim() || "Informado pelo usuário",
+      years: Object.fromEntries(Object.entries(activity).map(([year, activityData]) => [year, { activityData, emission: emissionTonnes(activityData, spec) }])),
     });
+    setSaving(false);
+    if (!saved) return;
     toast({ title: "Fonte adicionada" });
-    resetForm(); setOpen(false);
+    setState(BLANK); setYearData({});
+    setOpen(false);
   };
 
-  const filtered = sources.filter(s => s.scope === scope && s.categoryId === categoryId);
+  const form = (
+    <form onSubmit={handleSubmit} className="grid gap-4" noValidate>
+      {showTransportHelper && (
+        <div className="space-y-2">
+          <Label htmlFor={id("transport")}>Modo de transporte (preenche o fator)</Label>
+          <Select value={state.transport} onValueChange={applyTransport}>
+            <SelectTrigger id={id("transport")}><SelectValue placeholder="Selecione para preencher automaticamente..." /></SelectTrigger>
+            <SelectContent>{TRANSPORT_MODES.map(t => <SelectItem key={t.id} value={t.id}>{t.name} ({t.ef.toLocaleString("pt-BR", { maximumFractionDigits: 4 })} kgCO₂e/{t.unit === "passageiro_km" ? "passageiro-km" : t.unit})</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+      )}
+      {showWasteHelper && (
+        <div className="space-y-2">
+          <Label htmlFor={id("waste")}>Tipo de resíduo (preenche o fator)</Label>
+          <Select value={state.waste} onValueChange={applyWaste}>
+            <SelectTrigger id={id("waste")}><SelectValue placeholder="Selecione para preencher automaticamente..." /></SelectTrigger>
+            <SelectContent>{WASTE_TYPES.map(w => <SelectItem key={w.id} value={w.id}>{w.name} – {w.treatment} ({number(w.ef)} tCO₂e/t)</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+      )}
+      <div className="space-y-2">
+        <Label htmlFor={id("name")}>Nome da fonte *</Label>
+        <Input id={id("name")} value={state.name} onChange={e => set({ name: e.target.value })} placeholder="Ex: Frete rodoviário, Viagens aéreas..." />
+      </div>
+      <div className="grid sm:grid-cols-3 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor={id("unit")}>Unidade do dado</Label>
+          <Select value={state.unit} onValueChange={unit => set({ unit })}>
+            <SelectTrigger id={id("unit")}><SelectValue /></SelectTrigger>
+            <SelectContent>{INPUT_UNITS.map(u => <SelectItem key={u.id} value={u.id}>{u.label}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+        {!direct && (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor={id("gas")}>Gás do fator</Label>
+              <Select value={state.gas} onValueChange={gas => set({ gas: gas as GHGGas })}>
+                <SelectTrigger id={id("gas")}><SelectValue /></SelectTrigger>
+                <SelectContent>{GHG_GASES.map(g => <SelectItem key={g} value={g}>{g === "CO2" ? "CO₂ ou CO₂e" : g}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={id("factor")}>Fator de emissão *</Label>
+              <Input id={id("factor")} type="number" min="0" step="any" value={state.factor} onChange={e => set({ factor: e.target.value })} />
+              <Select value={state.mass} onValueChange={mass => set({ mass: mass as FactorMass })}>
+                <SelectTrigger aria-label="Unidade de massa do fator"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="kg">em kg por unidade</SelectItem>
+                  <SelectItem value="t">em t por unidade</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </>
+        )}
+      </div>
+      <p className="flex items-center gap-2 p-3 rounded-lg bg-muted text-xs">
+        <Calculator className="h-4 w-4 text-primary shrink-0" />
+        {direct
+          ? "O valor informado já é a emissão em tCO₂e e entra sem conversão. Registre em Metodologia de onde ele veio."
+          : <span>Emissão (tCO₂e) = Dado × {state.factor || "FE"} {factorUnit} × GWP {number(gwp)}{state.mass === "kg" ? " ÷ 1000" : ""}</span>}
+      </p>
+      <YearFields idPrefix={id("year")} label={`Dado de atividade por ano (${INPUT_UNITS.find(u => u.id === state.unit)?.label ?? state.unit}) *`} years={formYears} values={yearData} onChange={setYearData}
+        preview={(_, value) => <>= {number(emissionTonnes(value, spec))} tCO₂e</>} />
+      <div className="flex items-start gap-2">
+        <Checkbox id={id("biogenic")} className="mt-0.5" checked={state.biogenic} onCheckedChange={value => set({ biogenic: value === true })} />
+        <Label htmlFor={id("biogenic")} className="text-sm font-normal leading-snug">É CO₂ biogênico (queima ou decomposição de biomassa): reportar separado, fora dos totais. CH₄ e N₂O de biomassa não devem ser marcados.</Label>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={id("description")}>Descrição</Label>
+        <Textarea id={id("description")} value={state.description} onChange={e => set({ description: e.target.value })} rows={2} placeholder="Detalhes..." />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={id("methodology")}>Metodologia / fonte do fator</Label>
+        <Input id={id("methodology")} value={state.methodology} onChange={e => set({ methodology: e.target.value })} placeholder="IPCC 2006, DEFRA, MCTI..." />
+      </div>
+      <Button type="submit" className="w-full" disabled={saving}>{saving ? "Salvando…" : "Adicionar fonte"}</Button>
+    </form>
+  );
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <div>
-          <CardTitle className="font-display flex items-center gap-2 text-base">
-            <Icon className={`h-5 w-5 ${iconColor}`} /> {title}
-          </CardTitle>
-          <p className="text-xs text-muted-foreground mt-1">{desc}</p>
-        </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild><Button size="sm" className="gap-1"><Plus className="h-4 w-4" /> Adicionar</Button></DialogTrigger>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader><DialogTitle className="font-display">{title}</DialogTitle></DialogHeader>
-            <div className="grid gap-4">
-              {showTransportHelper && (
-                <div className="space-y-2">
-                  <Label>Modo de Transporte (auxiliar)</Label>
-                  <Select value={selectedTransport} onValueChange={applyTransport}>
-                    <SelectTrigger><SelectValue placeholder="Selecione para preencher automaticamente..." /></SelectTrigger>
-                    <SelectContent>
-                      {TRANSPORT_MODES.map(t => <SelectItem key={t.id} value={t.id}>{t.name} ({t.ef} kgCO₂e/{t.unit === "passageiro_km" ? "passageiro-km" : t.unit})</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
-              {showWasteHelper && (
-                <div className="space-y-2">
-                  <Label>Tipo de Resíduo (auxiliar)</Label>
-                  <Select value={selectedWaste} onValueChange={applyWaste}>
-                    <SelectTrigger><SelectValue placeholder="Selecione para preencher automaticamente..." /></SelectTrigger>
-                    <SelectContent>
-                      {WASTE_TYPES.map(w => <SelectItem key={w.id} value={w.id}>{w.name} – {w.treatment} ({w.ef} tCO₂e/t)</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
-              <div className="space-y-2">
-                <Label>Nome da Fonte *</Label>
-                <Input value={sourceName} onChange={e => setSourceName(e.target.value)} placeholder="Ex: Frete rodoviário, Viagens aéreas..." />
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div className="space-y-2">
-                  <Label>Gás GEE</Label>
-                  <Select value={gas} onValueChange={v => setGas(v as GHGGas)}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>{GHG_GASES.map(g => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Unidade</Label>
-                  <Select value={inputUnit} onValueChange={setInputUnit}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>{INPUT_UNITS.map(u => <SelectItem key={u.id} value={u.id}>{u.label}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Fator de Emissão</Label>
-                  <Input type="number" step="any" value={emissionFactor} onChange={e => setEmissionFactor(e.target.value)} disabled={inputUnit === "tCO2e"} />
-                  {inputUnit !== "tCO2e" && (
-                    <Select value={mass} onValueChange={v => setMass(v as FactorMass)}>
-                      <SelectTrigger aria-label="Unidade de massa do fator"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="kg">em kg por unidade</SelectItem>
-                        <SelectItem value="t">em t por unidade</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
-              </div>
-
-              {inputUnit !== "tCO2e" && (
-                <div className="flex items-center gap-2 p-3 rounded-lg bg-muted text-xs">
-                  <Calculator className="h-4 w-4 text-primary shrink-0" />
-                  <span>Emissão (tCO₂e) = Dado × {emissionFactor || "FE"} {factorUnit} × GWP {gwp}{mass === "kg" ? " ÷ 1000" : ""}</span>
-                </div>
-              )}
-
-              <div className="space-y-2">
-                <Label>Descrição</Label>
-                <Textarea value={sourceDesc} onChange={e => setSourceDesc(e.target.value)} rows={2} placeholder="Detalhes..." />
-              </div>
-
-              <div className="space-y-2">
-                <Label>Dados de Atividade por Ano ({inputUnit})</Label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {formYears.map(y => {
-                    const ad = parseFloat(yearData[y] || "0");
-                    const em = emissionTonnes(ad, spec);
-                    return (
-                      <div key={y} className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">{y}</Label>
-                        <Input type="number" step="any" value={yearData[y] || ""} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
-                        {yearData[y] && ad > 0 && <p className="text-xs text-primary font-medium">= {em.toFixed(2)} tCO₂e</p>}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Metodologia</Label>
-                <Input value={methodology} onChange={e => setMethodology(e.target.value)} placeholder="IPCC 2006, DEFRA, MCTI..." />
-              </div>
-
-              <Button onClick={handleSubmit} className="w-full">Adicionar Fonte</Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      </CardHeader>
-      <CardContent>
-        {filtered.length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-4">Nenhuma fonte cadastrada nesta categoria.</p>
-        ) : (
-          <div className="space-y-2">
-            {filtered.map(s => (
-              <div key={s.id} className="flex items-center justify-between p-3 rounded-lg border hover:bg-muted/50 transition-colors">
-                <div>
-                  <p className="text-sm font-medium">{s.source}</p>
-                  <p className="text-xs text-muted-foreground">{s.description || s.methodology}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="text-right">
-                    <p className="text-sm font-semibold tabular-nums">{(s.years[latestYear]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
-                    <p className="text-xs text-muted-foreground">{latestYear}</p>
-                  </div>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemoveSource(s.id)}><Trash2 className="h-4 w-4" /></Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <SourceFormCard title={title} subtitle={description} icon={icon} iconColor={iconColor} open={open} onOpenChange={setOpen} form={form}>
+      <SourceList sources={sources.filter(s => s.scope === scope && s.categoryId === categoryId)} allSources={sources} years={formYears}
+        empty="Nenhuma fonte cadastrada nesta categoria." detail={s => s.description || s.methodology} onRemoveSource={onRemoveSource} />
+    </SourceFormCard>
   );
 }

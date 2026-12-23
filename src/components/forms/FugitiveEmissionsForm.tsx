@@ -1,147 +1,85 @@
 import { useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Wind } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Trash2, Plus, Wind } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { type Refrigerant } from "@/data/fuelDatabase";
+import { SourceFormCard, SourceList, YearFields, sortedYears, type SourceFormProps } from "@/components/forms/SourceFormParts";
 import { useReferenceData } from "@/hooks/useReferenceData";
-import { EmissionSource, YEARS } from "@/data/ghgData";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "@/hooks/use-toast";
 import { emissionTonnes, refrigerantGas } from "@/lib/emissionMath";
+import { parseYearInputs, type YearText } from "@/lib/yearInputs";
 
-interface Props {
-  sources: EmissionSource[];
-  onAddSource: (source: EmissionSource) => void;
-  onRemoveSource: (id: string) => void;
-  years?: number[];
-}
+const number = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
-export default function FugitiveEmissionsForm({ sources, onAddSource, onRemoveSource, years: yearsProp }: Props) {
-  const formYears = (yearsProp && yearsProp.length > 0 ? yearsProp : YEARS).slice().sort((a, b) => a - b);
-  const latestYear = formYears[formYears.length - 1];
-  const { toast } = useToast();
-  const { refrigerants: REFRIGERANTS } = useReferenceData();
+export default function FugitiveEmissionsForm({ sources, onAddSource, onRemoveSource, years }: SourceFormProps) {
+  const formYears = sortedYears(years);
+  const { refrigerants } = useReferenceData();
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [refrigerantId, setRefrigerantId] = useState("");
-  const [equipmentName, setEquipmentName] = useState("");
+  const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [yearData, setYearData] = useState<Record<number, string>>(Object.fromEntries(formYears.map(y => [y, ""])));
+  const [yearData, setYearData] = useState<YearText>({});
 
-  const selected: Refrigerant | undefined = REFRIGERANTS.find(r => r.id === refrigerantId);
+  const selected = refrigerants.find(r => r.id === refrigerantId);
+  const spec = { inputUnit: "kg", emissionFactor: 1, emissionFactorUnit: "kg/kg", gwp: selected?.gwp ?? 0 };
 
-  const resetForm = () => {
-    setRefrigerantId(""); setEquipmentName(""); setDescription("");
-    setYearData(Object.fromEntries(formYears.map(y => [y, ""])));
-  };
-
-  const handleSubmit = () => {
-    if (!equipmentName.trim() || !refrigerantId) {
-      toast({ title: "Campos obrigatórios", description: "Preencha equipamento e gás.", variant: "destructive" });
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const { activity, error } = parseYearInputs(yearData, formYears);
+    const problem = !name.trim() ? "Informe o equipamento." : !selected ? "Escolha o gás." : error;
+    if (problem || !selected) {
+      toast({ title: "Confira os dados", description: problem, variant: "destructive" });
       return;
     }
-    const ref = selected!;
-    const years: EmissionSource["years"] = {};
-    const spec = { inputUnit: "kg", emissionFactor: 1, emissionFactorUnit: "kg/kg", gwp: ref.gwp };
-    for (const y of formYears) {
-      const ad = parseFloat(yearData[y] || "0") || 0;
-      years[y] = { activityData: ad, emission: emissionTonnes(ad, spec) };
-    }
-
-    onAddSource({
-      id: crypto.randomUUID(), scope: 1, categoryId: "emissoes_fugitivas",
-      source: equipmentName.trim(),
-      description: `${ref.name}${description ? " – " + description.trim() : ""}`,
-      gas: refrigerantGas(ref.name), ...spec, years, isBiomass: false,
-      methodology: ref.source,
+    setSaving(true);
+    const saved = await onAddSource({
+      id: crypto.randomUUID(), scope: 1, categoryId: "emissoes_fugitivas", source: name.trim(),
+      description: [selected.name, description.trim()].filter(Boolean).join(" – "),
+      gas: refrigerantGas(selected.name), ...spec, isBiomass: false, methodology: selected.source,
+      years: Object.fromEntries(Object.entries(activity).map(([year, activityData]) => [year, { activityData, emission: emissionTonnes(activityData, spec) }])),
     });
+    setSaving(false);
+    if (!saved) return;
     toast({ title: "Fonte adicionada" });
-    resetForm(); setOpen(false);
+    setRefrigerantId(""); setName(""); setDescription(""); setYearData({});
+    setOpen(false);
   };
 
-  const filtered = sources.filter(s => s.scope === 1 && s.categoryId === "emissoes_fugitivas");
+  const form = (
+    <form onSubmit={handleSubmit} className="grid gap-4" noValidate>
+      <div className="space-y-2">
+        <Label htmlFor="fugitive-name">Equipamento *</Label>
+        <Input id="fugitive-name" value={name} onChange={e => setName(e.target.value)} placeholder="Ex: Ar Condicionado Central, Extintores..." />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="fugitive-gas">Gás / Refrigerante *</Label>
+        <Select value={refrigerantId} onValueChange={setRefrigerantId}>
+          <SelectTrigger id="fugitive-gas"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+          <SelectContent>{refrigerants.map(r => <SelectItem key={r.id} value={r.id}>{r.name} (GWP {number(r.gwp)})</SelectItem>)}</SelectContent>
+        </Select>
+      </div>
+      {selected && (
+        <p className="p-3 rounded-lg bg-muted text-xs">
+          <strong>GWP:</strong> {number(selected.gwp)} ({selected.source}) · Emissão = Recarga (kg) × {number(selected.gwp)} ÷ 1000
+        </p>
+      )}
+      <YearFields idPrefix="fugitive" label="Recarga / vazamento por ano (kg) *" years={formYears} values={yearData} onChange={setYearData}
+        preview={(_, value) => selected ? <>= {number(emissionTonnes(value, spec))} tCO₂e</> : null} />
+      <div className="space-y-2">
+        <Label htmlFor="fugitive-description">Descrição</Label>
+        <Textarea id="fugitive-description" value={description} onChange={e => setDescription(e.target.value)} rows={2} placeholder="Detalhes..." />
+      </div>
+      <Button type="submit" className="w-full" disabled={saving}>{saving ? "Salvando…" : "Adicionar fonte"}</Button>
+    </form>
+  );
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <div>
-          <CardTitle className="font-display flex items-center gap-2 text-base">
-            <Wind className="h-5 w-5 text-scope1" /> Emissões Fugitivas
-          </CardTitle>
-          <p className="text-xs text-muted-foreground mt-1">Gases refrigerantes (HFC, PFC), SF₆, extintores de incêndio</p>
-        </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild><Button size="sm" className="gap-1"><Plus className="h-4 w-4" /> Adicionar</Button></DialogTrigger>
-          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-            <DialogHeader><DialogTitle className="font-display">Emissões Fugitivas</DialogTitle></DialogHeader>
-            <div className="grid gap-4">
-              <div className="space-y-2">
-                <Label>Equipamento *</Label>
-                <Input value={equipmentName} onChange={e => setEquipmentName(e.target.value)} placeholder="Ex: Ar Condicionado Central, Extintores..." />
-              </div>
-              <div className="space-y-2">
-                <Label>Gás / Refrigerante *</Label>
-                <Select value={refrigerantId} onValueChange={setRefrigerantId}>
-                  <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
-                  <SelectContent>
-                    {REFRIGERANTS.map(r => <SelectItem key={r.id} value={r.id}>{r.name} (GWP: {r.gwp.toLocaleString()})</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              {selected && (
-                <div className="p-3 rounded-lg bg-muted text-xs">
-                  <strong>GWP (AR5):</strong> {selected.gwp.toLocaleString()} · Emissão = Recarga (kg) × {selected.gwp.toLocaleString()} ÷ 1000
-                </div>
-              )}
-              <div className="space-y-2">
-                <Label>Descrição</Label>
-                <Textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} placeholder="Detalhes..." />
-              </div>
-              <div className="space-y-2">
-                <Label>Recarga / Vazamento por Ano (kg)</Label>
-                <div className="grid grid-cols-3 gap-3">
-                  {formYears.map(y => (
-                    <div key={y} className="space-y-1">
-                      <Label className="text-xs text-muted-foreground">{y}</Label>
-                      <Input type="number" step="any" value={yearData[y] || ""} onChange={e => setYearData(p => ({ ...p, [y]: e.target.value }))} placeholder="0" />
-                      {selected && yearData[y] && parseFloat(yearData[y]) > 0 && (
-                        <p className="text-xs text-primary font-medium">= {((parseFloat(yearData[y]) * selected.gwp) / 1000).toFixed(2)} tCO₂e</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <Button onClick={handleSubmit} className="w-full">Adicionar Fonte</Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      </CardHeader>
-      <CardContent>
-        {filtered.length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-4">Nenhuma emissão fugitiva cadastrada.</p>
-        ) : (
-          <div className="space-y-2">
-            {filtered.map(s => (
-              <div key={s.id} className="flex items-center justify-between p-3 rounded-lg border hover:bg-muted/50 transition-colors">
-                <div>
-                  <p className="text-sm font-medium">{s.source}</p>
-                  <p className="text-xs text-muted-foreground">{s.description} · GWP: {s.gwp.toLocaleString()}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="text-right">
-                    <p className="text-sm font-semibold tabular-nums">{(s.years[latestYear]?.emission || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e</p>
-                    <p className="text-xs text-muted-foreground">{latestYear}</p>
-                  </div>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemoveSource(s.id)}><Trash2 className="h-4 w-4" /></Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <SourceFormCard wide={false} title="Emissões Fugitivas" subtitle="Gases refrigerantes (HFC, PFC), SF₆, extintores de incêndio" icon={Wind} iconColor="text-scope1" open={open} onOpenChange={setOpen} form={form}>
+      <SourceList sources={sources.filter(s => s.scope === 1 && s.categoryId === "emissoes_fugitivas")} allSources={sources} years={formYears}
+        empty="Nenhuma emissão fugitiva cadastrada." detail={s => `${s.description} · GWP ${number(s.gwp)}`} onRemoveSource={onRemoveSource} />
+    </SourceFormCard>
   );
 }

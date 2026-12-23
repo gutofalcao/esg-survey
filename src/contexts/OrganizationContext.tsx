@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Session } from "@supabase/supabase-js";
-import { toast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
 
 export type OrgRole = "owner" | "admin" | "editor" | "viewer";
 
@@ -17,12 +17,15 @@ export interface Organization {
   responsible_email: string;
   logo_path?: string | null;
   created_by: string | null;
+  deleted_at?: string | null;
   role?: OrgRole; // user's role in this org (computed)
 }
 
 interface OrganizationContextValue {
   session: Session | null;
   loading: boolean;
+  /** As empresas não puderam ser lidas; é diferente de não ter empresa. */
+  loadError: boolean;
   isSuperAdmin: boolean;
   organizations: Organization[];
   currentOrg: Organization | null;
@@ -45,6 +48,9 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   // User whose companies are loaded; until it matches the session, routes keep showing the loading state.
   const [orgsUserId, setOrgsUserId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const request = useRef(0);
+  const loadedUser = useRef<string | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [currentOrgId, setCurrentOrgIdState] = useState<string | null>(
     () => localStorage.getItem(STORAGE_KEY)
@@ -56,38 +62,31 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadOrgs = useCallback(async (userId: string) => {
-    // super admin?
-    const { data: roles } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId);
-    const isAdmin = !!roles?.some(r => r.role === "super_admin");
-    setIsSuperAdmin(isAdmin);
-
+    const current = ++request.current;
     // Load orgs the user can see (RLS filters automatically)
-    const { data: orgs, error } = await supabase
-      .from("organizations")
-      .select("*")
-      .order("name", { ascending: true });
+    const [roles, orgs, memberships] = await Promise.all([
+      supabase.from("user_roles").select("role").eq("user_id", userId),
+      supabase.from("organizations").select("*").order("name", { ascending: true }),
+      supabase.from("organization_members").select("organization_id, role").eq("user_id", userId),
+    ]);
+    // Resposta de uma sessão ou de um pedido anterior não substitui a mais recente.
+    if (current !== request.current) return;
 
-    if (error) {
-      console.error("Error loading organizations:", error);
-      setOrganizations([]);
+    if (roles.error || orgs.error || memberships.error) {
+      console.error("Error loading organizations:", roles.error ?? orgs.error ?? memberships.error);
+      // Uma atualização que falha mantém na tela o que já estava carregado.
+      setLoadError(loadedUser.current !== userId);
       setOrgsUserId(userId);
       return;
     }
+    setLoadError(false);
+    loadedUser.current = userId;
+    const isAdmin = roles.data.some(r => r.role === "super_admin");
+    setIsSuperAdmin(isAdmin);
 
-    // Load membership roles
-    const { data: memberships } = await supabase
-      .from("organization_members")
-      .select("organization_id, role")
-      .eq("user_id", userId);
+    const roleMap = new Map<string, OrgRole>(memberships.data.map(m => [m.organization_id, m.role as OrgRole]));
 
-    const roleMap = new Map<string, OrgRole>(
-      (memberships || []).map(m => [m.organization_id, m.role as OrgRole])
-    );
-
-    const enriched: Organization[] = (orgs || []).map(o => ({
+    const enriched: Organization[] = orgs.data.filter(o => !o.deleted_at).map(o => ({
       ...o,
       inventory_years: (o.inventory_years as number[]) || [],
       role: isAdmin ? "owner" : roleMap.get(o.id),
@@ -117,6 +116,12 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
       if (!newSession) {
+        // Nada da conta anterior pode sobrar para quem entrar depois no mesmo navegador.
+        request.current++;
+        loadedUser.current = null;
+        queryClient.clear();
+        setOrgsUserId(null);
+        setLoadError(false);
         setOrganizations([]);
         setCurrentOrgIdState(null);
         setIsSuperAdmin(false);
@@ -125,20 +130,18 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     });
 
     // Companies are loaded once, by the effect below, when the signed-in user is known.
-    supabase.auth.getSession().then(({ data: { session: existing } }) => {
-      setSession(existing);
-      setLoading(false);
-    });
+    supabase.auth.getSession().then(({ data: { session: existing } }) => setSession(existing))
+      .catch(error => console.error("Error reading session:", error))
+      .finally(() => setLoading(false));
 
     return () => subscription.unsubscribe();
   }, []);
 
   // Refresh orgs when session changes (after login)
+  const userId = session?.user.id;
   useEffect(() => {
-    if (session?.user) {
-      loadOrgs(session.user.id);
-    }
-  }, [session?.user?.id, loadOrgs]);
+    if (userId) loadOrgs(userId);
+  }, [userId, loadOrgs]);
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
@@ -155,6 +158,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       value={{
         session,
         loading: loading || (!!session?.user && orgsUserId !== session.user.id),
+        loadError,
         isSuperAdmin,
         organizations,
         currentOrg,

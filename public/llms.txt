@@ -4,5 +4,7 @@
 
 ## Pages
 
-- [Início](/): Painel principal do inventário, formulários de Escopos 1, 2 e 3, dashboards e exportação de relatórios.
+- [Início](/): Apresentação da plataforma; após entrar, painel do inventário, formulários de Escopos 1, 2 e 3 e relatórios.
 - [Entrar](/auth): Login e cadastro de usuários.
+- [Termos de Uso](/termos): Condições de uso da plataforma.
+- [Política de Privacidade](/privacidade): Tratamento de dados pessoais.

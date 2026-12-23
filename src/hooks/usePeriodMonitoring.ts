@@ -1,40 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { toast } from "@/hooks/use-toast";
+import { fetchAll } from "@/lib/fetchAll";
+import type { PeriodEntry, PeriodStatus, PeriodType } from "@/lib/periodMath";
 import { ACTIVE_STAMP, cancelStamp } from "@/lib/softDelete";
 
-export type PeriodType = "monthly" | "quarterly" | "annual";
-export type PeriodStatus = "draft" | "review" | "closed";
+export type { PeriodEntry, PeriodStatus, PeriodType } from "@/lib/periodMath";
+export type MonthlyTarget = Tables<"monthly_targets">;
 
-export interface PeriodEntry {
-  id: string;
-  organization_id: string;
+export interface PeriodEntryInput {
   source_id: string;
-  year: number;
   period_type: PeriodType;
   period_index: number;
   activity_value: number;
   emission_kgco2e: number;
-  status: PeriodStatus;
   notes: string;
-  submitted_by: string | null;
-  submitted_at: string | null;
-  reviewed_by: string | null;
-  reviewed_at: string | null;
-  closed_by: string | null;
-  closed_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface MonthlyTarget {
-  id: string;
-  organization_id: string;
-  year: number;
-  month: number;
-  scope: number | null;
-  target_tco2e: number;
 }
 
 export const MONTH_LABELS = [
@@ -48,98 +30,97 @@ export function periodLabel(type: PeriodType, idx: number) {
   return "Anual";
 }
 
-export function periodCount(type: PeriodType) {
-  return type === "monthly" ? 12 : type === "quarterly" ? 4 : 1;
+function failed(title: string, description = "Confira sua conexão e sua permissão e tente novamente."): false {
+  toast({ title, description, variant: "destructive" });
+  return false;
 }
 
+/** Lançamentos do ano escolhido e do anterior (usado nas comparações), com as metas mensais do ano. */
 export function usePeriodMonitoring(year: number) {
   const { currentOrgId } = useOrganization();
-  const [entries, setEntries] = useState<PeriodEntry[]>([]);
+  const [rows, setRows] = useState<PeriodEntry[]>([]);
   const [targets, setTargets] = useState<MonthlyTarget[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  // Só a resposta do pedido mais recente vale: trocar de empresa ou de ano rápido não mistura dados.
+  const request = useRef(0);
 
   const reload = useCallback(async () => {
-    if (!currentOrgId) {
-      setEntries([]); setTargets([]); setLoading(false); return;
-    }
+    const current = ++request.current;
+    if (!currentOrgId) { setRows([]); setTargets([]); setLoadError(false); setLoading(false); return; }
     setLoading(true);
-    const [entriesRes, targetsRes] = await Promise.all([
-      (supabase as any).from("period_entries")
-        .select("*")
-        .eq("organization_id", currentOrgId)
-        .is("deleted_at", null)
-        .eq("year", year)
-        .order("period_index", { ascending: true }),
-      (supabase as any).from("monthly_targets")
-        .select("*")
-        .eq("organization_id", currentOrgId)
-        .eq("year", year),
-    ]);
-    setEntries((entriesRes.data || []) as PeriodEntry[]);
-    setTargets((targetsRes.data || []) as MonthlyTarget[]);
+    try {
+      const [entryRows, targetRows] = await Promise.all([
+        fetchAll((from, to) => supabase.from("period_entries").select("*").eq("organization_id", currentOrgId).is("deleted_at", null)
+          .in("year", [year - 1, year]).order("period_index").order("id").range(from, to)),
+        fetchAll((from, to) => supabase.from("monthly_targets").select("*").eq("organization_id", currentOrgId).eq("year", year).order("updated_at").order("id").range(from, to)),
+      ]);
+      if (current !== request.current) return;
+      setRows(entryRows as PeriodEntry[]);
+      setTargets(targetRows);
+      setLoadError(false);
+    } catch (error) {
+      if (current !== request.current) return;
+      console.error("Error loading period entries:", error);
+      setRows([]); setTargets([]); setLoadError(true);
+    }
     setLoading(false);
   }, [currentOrgId, year]);
 
-  useEffect(() => { reload(); }, [reload]);
-
-  const upsertEntry = useCallback(async (input: {
-    source_id: string;
-    period_type: PeriodType;
-    period_index: number;
-    activity_value: number;
-    emission_kgco2e: number;
-    notes?: string;
-    status?: PeriodStatus;
-  }) => {
-    if (!currentOrgId) return;
-    const payload = {
-      ...ACTIVE_STAMP,
-      organization_id: currentOrgId,
-      source_id: input.source_id,
-      year,
-      period_type: input.period_type,
-      period_index: input.period_index,
-      activity_value: input.activity_value,
-      emission_kgco2e: input.emission_kgco2e,
-      notes: input.notes ?? "",
-      status: input.status ?? "draft",
-    };
-    const { error } = await (supabase as any)
-      .from("period_entries")
-      .upsert(payload, { onConflict: "source_id,year,period_type,period_index" });
-    if (error) { toast({ title: "Erro ao salvar lançamento", description: error.message, variant: "destructive" }); return; }
-    await reload();
-  }, [currentOrgId, year, reload]);
-
-  const setEntryStatus = useCallback(async (id: string, status: PeriodStatus) => {
-    const stamp = new Date().toISOString();
-    const userRes = await supabase.auth.getUser();
-    const uid = userRes.data.user?.id ?? null;
-    const patch: Record<string, unknown> = { status };
-    if (status === "review") { patch.submitted_by = uid; patch.submitted_at = stamp; }
-    if (status === "closed") { patch.closed_by = uid; patch.closed_at = stamp; }
-    const { error } = await (supabase as any).from("period_entries").update(patch).eq("id", id);
-    if (error) { toast({ title: "Erro ao atualizar status", description: error.message, variant: "destructive" }); return; }
-    await reload();
+  useEffect(() => {
+    const latest = request;
+    reload();
+    return () => { latest.current++; };
   }, [reload]);
 
-  const deleteEntry = useCallback(async (id: string) => {
-    const { error } = await (supabase as any).from("period_entries").update(await cancelStamp()).eq("id", id);
-    if (error) { toast({ title: "Erro ao cancelar", description: error.message, variant: "destructive" }); return; }
+  /** Uma alteração sempre devolve o lançamento para rascunho, para passar de novo pela revisão. */
+  const upsertEntry = useCallback(async (input: PeriodEntryInput): Promise<boolean> => {
+    if (!currentOrgId) return false;
+    const { data, error } = await supabase.from("period_entries")
+      .upsert({ ...ACTIVE_STAMP, ...input, organization_id: currentOrgId, year, status: "draft" }, { onConflict: "source_id,year,period_type,period_index" })
+      .select("id");
+    if (error || !data.length) return failed("Não foi possível salvar o lançamento", "Um período fechado precisa ser reaberto antes de mudar. Confira também sua permissão e sua conexão.");
     await reload();
-  }, [reload]);
-
-  const upsertMonthlyTarget = useCallback(async (month: number, scope: number | null, target_tco2e: number) => {
-    if (!currentOrgId) return;
-    const { error } = await (supabase as any)
-      .from("monthly_targets")
-      .upsert(
-        { organization_id: currentOrgId, year, month, scope, target_tco2e },
-        { onConflict: "organization_id,year,month,scope" }
-      );
-    if (error) { toast({ title: "Erro ao salvar meta", description: error.message, variant: "destructive" }); return; }
-    await reload();
+    return true;
   }, [currentOrgId, year, reload]);
 
-  return { entries, targets, loading, reload, upsertEntry, setEntryStatus, deleteEntry, upsertMonthlyTarget };
+  const setEntryStatus = useCallback(async (id: string, status: PeriodStatus): Promise<boolean> => {
+    const now = new Date().toISOString();
+    const { data: auth } = await supabase.auth.getUser();
+    const uid = auth.user?.id ?? null;
+    const stamp = status === "review" ? { submitted_by: uid, submitted_at: now }
+      : status === "closed" ? { reviewed_by: uid, reviewed_at: now, closed_by: uid, closed_at: now }
+      : { closed_by: null, closed_at: null };
+    const { data, error } = await supabase.from("period_entries").update({ status, ...stamp }).eq("id", id).select("id");
+    if (error || !data.length) return failed("Não foi possível mudar a situação do período");
+    await reload();
+    return true;
+  }, [reload]);
+
+  const deleteEntry = useCallback(async (id: string): Promise<boolean> => {
+    const { data, error } = await supabase.from("period_entries").update(await cancelStamp()).eq("id", id).select("id");
+    if (error || !data.length) return failed("Não foi possível cancelar o lançamento");
+    await reload();
+    return true;
+  }, [reload]);
+
+  const saveMonthlyTargets = useCallback(async (scope: number | null, values: { month: number; target_tco2e: number }[]): Promise<boolean> => {
+    if (!currentOrgId) return false;
+    // A meta "total" tem escopo nulo, que o banco não trata como repetido: atualiza pelo id a que já existe.
+    const existing = new Map(targets.filter(t => t.scope === scope).map(t => [t.month, t.id]));
+    const results = await Promise.all(values.map(({ month, target_tco2e }) => {
+      const id = existing.get(month);
+      return id
+        ? supabase.from("monthly_targets").update({ target_tco2e }).eq("id", id).select("id")
+        : supabase.from("monthly_targets").insert({ organization_id: currentOrgId, year, month, scope, target_tco2e }).select("id");
+    }));
+    await reload();
+    const missed = results.filter(r => r.error || !r.data?.length).length;
+    return missed ? failed(`${missed} de ${values.length} meta(s) não salva(s)`) : true;
+  }, [currentOrgId, year, reload, targets]);
+
+  return {
+    entries: rows.filter(e => e.year === year), previousEntries: rows.filter(e => e.year === year - 1),
+    targets, loading, loadError, reload, upsertEntry, setEntryStatus, deleteEntry, saveMonthlyTargets,
+  };
 }
