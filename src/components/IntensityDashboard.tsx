@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmissionSource, getScopeTotal, getTotalEmissions, YEARS as DEFAULT_YEARS, getVariation } from "@/data/ghgData";
 import { ProductionRecord } from "@/hooks/useProductionData";
 import { TrendingDown, TrendingUp, Minus, Activity, BarChart3 } from "lucide-react";
+import { scope2YearTotals } from "@/lib/scope2";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from "recharts";
 
 interface Props {
@@ -14,8 +15,8 @@ function fmt(n: number) {
   return n.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
 }
 
-function getIntensity(emission: number, volume: number): number | null {
-  if (!volume || volume === 0) return null;
+function getIntensity(emission: number | null, volume: number): number | null {
+  if (emission === null || !volume || volume === 0) return null;
   return emission / volume;
 }
 
@@ -48,7 +49,7 @@ export default function IntensityDashboard({ sources, production, years }: Props
 
   // Compute intensity per scope and total
   const scopes = [1, 2, 3] as const;
-  const scopeLabels = { 1: "Escopo 1", 2: "Escopo 2", 3: "Escopo 3" };
+  const scopeLabels = { 1: "Escopo 1", 2: "Escopo 2 (localização)", 3: "Escopo 3" };
 
   const intensityData = YEARS.map(yr => {
     const vol = productionByYear[yr] || 0;
@@ -56,18 +57,19 @@ export default function IntensityDashboard({ sources, production, years }: Props
     const entry: Record<string, any> = {
       year: String(yr),
       "Produção (t)": vol,
-      "Emissão Total (tCO₂e)": total,
+      "Emissão Total — localização (tCO₂e)": total,
       "Intensidade Total": getIntensity(total, vol),
     };
     scopes.forEach(s => {
       entry[`Intensidade E${s}`] = getIntensity(getScopeTotal(sources, s, yr), vol);
     });
+    entry["Intensidade E2 (mercado)"] = getIntensity(scope2YearTotals(sources, yr).marketBased, vol);
     return entry;
   });
 
   // Cards for latest year
   const cards = [
-    { label: "Total", emission: getTotalEmissions(sources, latestYear), prevEmission: getTotalEmissions(sources, prevYear) },
+    { label: "Total (localização)", emission: getTotalEmissions(sources, latestYear), prevEmission: getTotalEmissions(sources, prevYear) },
     ...scopes.map(s => ({
       label: scopeLabels[s],
       emission: getScopeTotal(sources, s, latestYear),
@@ -147,7 +149,7 @@ export default function IntensityDashboard({ sources, production, years }: Props
                     contentStyle={{ borderRadius: "0.75rem", border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
                   />
                   <Legend />
-                  <Bar yAxisId="left" dataKey="Emissão Total (tCO₂e)" fill="hsl(var(--scope1))" radius={[4, 4, 0, 0]} />
+                  <Bar yAxisId="left" dataKey="Emissão Total — localização (tCO₂e)" fill="hsl(var(--scope1))" radius={[4, 4, 0, 0]} />
                   <Bar yAxisId="right" dataKey="Produção (t)" fill="hsl(var(--scope2))" radius={[4, 4, 0, 0]} opacity={0.6} />
                 </BarChart>
               </ResponsiveContainer>
@@ -182,7 +184,8 @@ export default function IntensityDashboard({ sources, production, years }: Props
                   <Legend />
                   <Line type="monotone" dataKey="Intensidade Total" stroke="hsl(var(--primary))" strokeWidth={2.5} dot={{ r: 4 }} />
                   <Line type="monotone" dataKey="Intensidade E1" stroke="hsl(var(--scope1))" strokeWidth={1.5} dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="Intensidade E2" stroke="hsl(var(--scope2))" strokeWidth={1.5} dot={{ r: 3 }} />
+                  <Line type="monotone" dataKey="Intensidade E2 (mercado)" name="Escopo 2 (mercado)" stroke="hsl(var(--primary))" strokeWidth={1.5} strokeDasharray="5 4" dot={{ r: 3 }} connectNulls={false} />
+                  <Line type="monotone" dataKey="Intensidade E2" name="Escopo 2 (localização)" stroke="hsl(var(--scope2))" strokeWidth={1.5} dot={{ r: 3 }} />
                   <Line type="monotone" dataKey="Intensidade E3" stroke="hsl(var(--scope3))" strokeWidth={1.5} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>

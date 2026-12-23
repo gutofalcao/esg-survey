@@ -3,12 +3,13 @@ import {
   SCOPE1_CATEGORIES, SCOPE2_CATEGORIES, SCOPE3_CATEGORIES,
 } from "@/data/ghgData";
 import { emissionTonnes } from "@/lib/emissionMath";
+import { scope2YearEntry } from "@/lib/scope2";
 
 /** Cabeçalhos da aba "Importacao" da planilha modelo (ordem de exibição). */
 export const IMPORT_HEADERS = [
   "Escopo", "Categoria", "Fonte", "Descrição", "Gás", "Unidade do dado",
   "Fator de emissão", "Unidade do fator", "GWP", "Biomassa (S/N)", "Metodologia",
-  "Ano", "Dado de atividade",
+  "Ano", "Dado de atividade", "Fator de mercado (tCO2/MWh)", "Instrumento de mercado",
 ] as const;
 
 export interface ImportError { row: number; message: string }
@@ -107,6 +108,13 @@ export function parseImportRows(
     if (activity === null || activity < 0) return fail("Dado de atividade ausente ou negativo.");
     const isBiomass = ["s", "sim", "x", "true", "1"].includes(strip(String(get(row, "Biomassa (S/N)") ?? "")));
     const inputUnit = String(get(row, "Unidade do dado") ?? "").trim();
+    const emissionFactorUnit = String(get(row, "Unidade do fator") ?? "").trim();
+    const marketRaw = get(row, "Fator de mercado (tCO2/MWh)");
+    const marketFactor = marketRaw === undefined || String(marketRaw).trim() === "" ? null : parseNumber(marketRaw);
+    if (marketFactor !== null && (marketFactor < 0 || scope !== 2 || inputUnit !== "MWh")) return fail("O fator de mercado deve ser não negativo e usado somente com eletricidade do Escopo 2 em MWh.");
+    if (marketFactor !== null && emissionFactorUnit.replace("₂", "2").toLowerCase().replace(/\s/g, "") !== "tco2/mwh") return fail("No reporte duplo importado, a Unidade do fator de localização deve ser tCO2/MWh.");
+    const marketInstrument = String(get(row, "Instrumento de mercado") ?? "").trim();
+    if (marketFactor !== null && !marketInstrument) return fail("Informe o Instrumento de mercado: contrato, fornecedor ou certificado do fator de mercado.");
 
     const key = [scope, categoryId, strip(source), gas, ef, gwp, strip(inputUnit), isBiomass].join("|");
     let src = groups.get(key);
@@ -115,7 +123,7 @@ export function parseImportRows(
         id: newId(), scope, categoryId, source, gas, inputUnit, isBiomass,
         description: String(get(row, "Descrição") ?? "").trim(),
         emissionFactor: ef,
-        emissionFactorUnit: String(get(row, "Unidade do fator") ?? "").trim(),
+        emissionFactorUnit,
         gwp,
         methodology: String(get(row, "Metodologia") ?? "").trim(),
         years: {},
@@ -123,7 +131,9 @@ export function parseImportRows(
       groups.set(key, src);
     }
     if (src.years[year]) return fail(`Ano ${year} repetido para a fonte "${source}".`);
-    src.years[year] = { activityData: activity, emission: emissionTonnes(activity, src) };
+    src.years[year] = marketFactor === null
+      ? { activityData: activity, emission: emissionTonnes(activity, src) }
+      : scope2YearEntry(activity, ef, marketFactor, marketInstrument);
   });
 
   return { sources: [...groups.values()], errors, rowsRead };

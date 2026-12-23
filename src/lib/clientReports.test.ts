@@ -41,6 +41,13 @@ describe("relatórios por cliente", () => {
     expect(getTotalEmissions(report.sources, 2027)).toBe(1);
     expect(getBiomassTotal(report.sources, 2027)).toBe(1);
   });
+  it("preserva o método antigo de mercado e calcula localização com o fator da rede", () => {
+    const legacy = { ...source, id: "irec", scope: 2, category_id: "eletricidade_mercado_livre", input_unit: "MWh",
+      emission_factor: 0, emission_factor_unit: "tCO2/MWh", methodology: "GHG Protocol Scope 2 - Market-based",
+      years: { 2027: { activityData: 1000, emission: 0 } } };
+    const report = buildClientReport(org, { ...rows, sources: [legacy] }, [2027], { 2027: 0.05 });
+    expect(report.sources[0].years[2027]).toMatchObject({ emission: 50, emissionFactor: 0.05, marketEmission: 0, marketEmissionFactor: 0 });
+  });
   it("recusa relatório sem ano válido", () => {
     expect(() => buildClientReport(org, rows, [])).toThrow();
     expect(() => buildClientReport(org, rows, [2030])).toThrow();

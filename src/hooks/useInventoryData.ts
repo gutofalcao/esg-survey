@@ -1,10 +1,12 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { EmissionSource, ReductionAction, ReductionTarget, CompanyInfo } from "@/data/ghgData";
 import { toast } from "@/hooks/use-toast";
 import type { Json } from "@/integrations/supabase/types";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { cancelStamp } from "@/lib/softDelete";
+import { normalizeLegacyScope2Sources } from "@/lib/scope2";
+import { useReferenceData } from "@/hooks/useReferenceData";
 
 // ---- Converters ----
 
@@ -106,6 +108,7 @@ function dbToTarget(row: any): ReductionTarget {
 
 export function useInventoryData() {
   const { currentOrg, currentOrgId, refreshOrgs } = useOrganization();
+  const { sinFactors, loading: referenceLoading } = useReferenceData();
 
   const [sources, setSources] = useState<EmissionSource[]>([]);
   const [actions, setActions] = useState<ReductionAction[]>([]);
@@ -248,8 +251,10 @@ export function useInventoryData() {
     await refreshOrgs();
   }, [currentOrgId, refreshOrgs]);
 
+  const normalizedSources = useMemo(() => normalizeLegacyScope2Sources(sources, sinFactors), [sources, sinFactors]);
+
   return {
-    sources, actions, targets, companyInfo, loading,
+    sources: normalizedSources, actions, targets, companyInfo, loading: loading || referenceLoading,
     addSource, updateSource, removeSource,
     addAction, updateAction, removeAction,
     addTarget, updateTarget, removeTarget,

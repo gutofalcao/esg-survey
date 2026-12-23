@@ -48,7 +48,15 @@ export function recalculateYears(
     if (!factorChanged && previous && previous.activityData === activityData) { years[year] = previous; continue; }
     const yearFactor = factorChanged ? undefined : previous?.emissionFactor;
     const emission = emissionTonnes(activityData, { ...original, emissionFactor: yearFactor ?? edited.emissionFactor });
-    years[year] = yearFactor === undefined ? { activityData, emission } : { activityData, emission, emissionFactor: yearFactor };
+    const updated: EmissionSource["years"][number] = yearFactor === undefined
+      ? { activityData, emission }
+      : { activityData, emission, emissionFactor: yearFactor };
+    if (previous?.marketEmissionFactor !== undefined) {
+      updated.marketEmissionFactor = previous.marketEmissionFactor;
+      updated.marketEmission = emissionTonnes(activityData, { ...original, emissionFactor: previous.marketEmissionFactor });
+      if (previous.marketInstrument) updated.marketInstrument = previous.marketInstrument;
+    }
+    years[year] = updated;
   }
   return years;
 }

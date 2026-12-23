@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmissionSource, getScopeTotal, getTotalEmissions, getBiomassTotal, getVariation, YEARS } from "@/data/ghgData";
 import { TrendingDown, TrendingUp, Minus, Flame, Zap, Globe, Leaf } from "lucide-react";
+import { inventoryTotalByScope2Method, scope2YearTotals } from "@/lib/scope2";
 
 interface Props {
   sources: EmissionSource[];
@@ -26,6 +27,8 @@ export default function EmissionsSummary({ sources, years, selectedYear, onYearC
   const prevTotal = getTotalEmissions(sources, prevYear);
   const totalVar = getVariation(total, prevTotal);
   const biomass = getBiomassTotal(sources, currentYear);
+  const scope2 = scope2YearTotals(sources, currentYear);
+  const marketTotal = inventoryTotalByScope2Method(sources, currentYear, "market");
 
   return (
     <div className="space-y-4">
@@ -51,11 +54,12 @@ export default function EmissionsSummary({ sources, years, selectedYear, onYearC
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="border-l-4 border-l-primary animate-fade-in">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total de Emissões ({currentYear})</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">Total de Emissões — localização ({currentYear})</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-3xl font-display font-bold">{total.toLocaleString("pt-BR")}</p>
             <p className="text-xs text-muted-foreground">tCO₂e</p>
+            <p className="mt-1 text-xs text-muted-foreground">Total por mercado: {marketTotal === null ? "não calculável" : `${marketTotal.toLocaleString("pt-BR")} tCO₂e`}</p>
             <VariationBadge value={totalVar} sameAsPrev={currentIdx === 0} />
           </CardContent>
         </Card>
@@ -69,12 +73,14 @@ export default function EmissionsSummary({ sources, years, selectedYear, onYearC
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
                   <Icon className={`h-4 w-4 ${colorClass}`} />
-                  {label} ({currentYear})
+                  {scope === 2 ? `${label} — reporte duplo` : label} ({currentYear})
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-display font-bold">{val.toLocaleString("pt-BR")}</p>
-                <p className="text-xs text-muted-foreground">tCO₂e</p>
+                {scope === 2 ? <div className="grid grid-cols-2 gap-3">
+                  <div><p className="text-xs text-muted-foreground">Localização</p><p className="text-xl font-display font-bold">{val.toLocaleString("pt-BR")}</p><p className="text-xs text-muted-foreground">tCO₂e</p></div>
+                  <div><p className="text-xs text-muted-foreground">Mercado</p><p className="text-xl font-display font-bold">{scope2.marketBased === null ? "N/I" : scope2.marketBased.toLocaleString("pt-BR")}</p><p className="text-xs text-muted-foreground">{scope2.marketBased === null ? "não informado" : "tCO₂e"}</p></div>
+                </div> : <><p className="text-2xl font-display font-bold">{val.toLocaleString("pt-BR")}</p><p className="text-xs text-muted-foreground">tCO₂e</p></>}
                 <VariationBadge value={variation} sameAsPrev={currentIdx === 0} />
               </CardContent>
             </Card>

@@ -90,7 +90,10 @@ export interface EmissionSource {
   years: Record<number, {
     activityData: number;
     emission: number; // tCO2e, calculada em src/lib/emissionMath.ts
-    emissionFactor?: number; // fator próprio do ano (ex.: SIN), quando difere do fator da fonte
+    emissionFactor?: number; // fator de localização próprio do ano (ex.: SIN)
+    marketEmissionFactor?: number; // fator market-based do mesmo consumo; ausência não significa zero
+    marketEmission?: number; // tCO2e pelo método market-based
+    marketInstrument?: string; // contrato, fornecedor ou certificado que sustenta o fator de mercado
   }>;
   isBiomass: boolean;
   methodology: string;

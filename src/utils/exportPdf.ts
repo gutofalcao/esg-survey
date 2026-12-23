@@ -7,6 +7,7 @@ import {
   CONSOLIDATION_LABELS, YEARS, SCOPE_LABELS,
 } from "@/data/ghgData";
 import { fitInBox, loadOrgLogo } from "@/lib/orgLogo";
+import { inventoryTotalByScope2Method, scope2SourceYear, scope2YearTotals } from "@/lib/scope2";
 
 interface ProductionRecord {
   year: number;
@@ -267,46 +268,35 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
   const years = companyInfo.inventoryYears.length ? companyInfo.inventoryYears : [...YEARS];
   const latestYear = years[years.length - 1];
+  const latestScope2 = scope2YearTotals(sources, latestYear);
   const _prevYear = years.length > 1 ? years[years.length - 2] : latestYear;
 
   // Production data for intensity calculations (needed early for EcoVadis section)
   const productionByYear = Object.fromEntries(production.map(p => [p.year, p.volume]));
   const hasProduction = years.some(yr => productionByYear[yr] && productionByYear[yr] > 0);
 
-  // Summary table
+  // Summary table: localização e mercado são reportes alternativos, nunca parcelas de um mesmo total.
   const summaryHead = [["Escopo", ...years.map(String), "Variação (%)"]];
   const summaryBody: (string | number)[][] = [];
-
-  for (const scope of [1, 2, 3] as const) {
-    const row: (string | number)[] = [`Escopo ${scope}`];
-    let lastVal = 0, prevVal = 0;
-    years.forEach((yr, i) => {
-      const v = getScopeTotal(sources, scope, yr);
-      row.push(fmt(v));
-      if (i === years.length - 1) lastVal = v;
-      if (i === years.length - 2) prevVal = v;
+  const addSummaryRow = (label: string, getter: (year: number) => number | null) => {
+    const row: (string | number)[] = [label];
+    let lastVal: number | null = null, prevVal: number | null = null;
+    years.forEach((year, index) => {
+      const value = getter(year);
+      row.push(value === null ? "Não informado" : fmt(value));
+      if (index === years.length - 1) lastVal = value;
+      if (index === years.length - 2) prevVal = value;
     });
-    row.push(prevVal ? `${getVariation(lastVal, prevVal).toFixed(1)}%` : "-");
+    row.push(lastVal !== null && prevVal ? `${getVariation(lastVal, prevVal).toFixed(1)}%` : "-");
     summaryBody.push(row);
-  }
-
-  // Total row
-  const totalRow: (string | number)[] = ["TOTAL"];
-  let lastTotal = 0, prevTotalVal = 0;
-  years.forEach((yr, i) => {
-    const v = getTotalEmissions(sources, yr);
-    totalRow.push(fmt(v));
-    if (i === years.length - 1) lastTotal = v;
-    if (i === years.length - 2) prevTotalVal = v;
-  });
-  totalRow.push(prevTotalVal ? `${getVariation(lastTotal, prevTotalVal).toFixed(1)}%` : "-");
-  summaryBody.push(totalRow);
-
-  // Biomass
-  const biomassRow: (string | number)[] = ["CO2 Biogenico"];
-  years.forEach(yr => biomassRow.push(fmt(getBiomassTotal(sources, yr))));
-  biomassRow.push("-");
-  summaryBody.push(biomassRow);
+  };
+  addSummaryRow("Escopo 1", year => getScopeTotal(sources, 1, year));
+  addSummaryRow("Escopo 2 - localização", year => getScopeTotal(sources, 2, year));
+  addSummaryRow("Escopo 2 - mercado", year => scope2YearTotals(sources, year).marketBased);
+  addSummaryRow("Escopo 3", year => getScopeTotal(sources, 3, year));
+  addSummaryRow("TOTAL - localização", year => getTotalEmissions(sources, year));
+  addSummaryRow("TOTAL - mercado", year => inventoryTotalByScope2Method(sources, year, "market"));
+  addSummaryRow("CO2 Biogênico (separado)", year => getBiomassTotal(sources, year));
 
   autoTable(doc, {
     startY: y,
@@ -319,7 +309,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     margin: { left: 14, right: 14 },
     didParseCell: (data) => {
       // Bold total row
-      if (data.row.index === summaryBody.length - 2 && data.section === "body") {
+      if ([summaryBody.length - 3, summaryBody.length - 2].includes(data.row.index) && data.section === "body") {
         data.cell.styles.fontStyle = "bold";
         data.cell.styles.fillColor = [240, 240, 240];
       }
@@ -336,6 +326,39 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setTextColor(...GRAY);
   doc.setFont("times", "italic");
   doc.text("Valores em tCO2e (toneladas de CO2 equivalente). CO2 biogenico reportado separadamente conforme GHG Protocol.", 14, y);
+
+  // ===== REPORTE DUPLO DO ESCOPO 2 =====
+  doc.addPage();
+  y = 20;
+  y = addHeader(doc, "Reporte Duplo do Escopo 2", y);
+  y = drawParagraph(doc, "Os métodos por localização e por mercado usam o mesmo consumo de eletricidade e constituem formas alternativas de reporte. Seus resultados nunca são somados. O total por mercado só é apresentado quando todas as fontes com consumo possuem fator de mercado; ausência de dado não equivale a zero nem é substituída pelo fator de localização.", y, { fontSize: 8.5 });
+  autoTable(doc, {
+    startY: y,
+    head: [["Ano", "Escopo 2 localização", "Escopo 2 mercado", "Total localização", "Total mercado", "Cobertura de mercado"]],
+    body: years.map(year => {
+      const dual = scope2YearTotals(sources, year);
+      const totalMarket = inventoryTotalByScope2Method(sources, year, "market");
+      return [String(year), `${fmt(dual.locationBased)} tCO2e`, dual.marketBased === null ? "Não informado" : `${fmt(dual.marketBased)} tCO2e`,
+        `${fmt(getTotalEmissions(sources, year))} tCO2e`, totalMarket === null ? "Não calculável" : `${fmt(totalMarket)} tCO2e`,
+        `${dual.sourcesWithActivity - dual.missingMarketSources}/${dual.sourcesWithActivity} fontes`];
+    }),
+    theme: "grid", styles: { fontSize: 7, cellPadding: 2, halign: "center", overflow: "linebreak" },
+    headStyles: { fillColor: SCOPE_COLORS[2] as any, textColor: [255, 255, 255] }, margin: { left: 14, right: 14 },
+  });
+  y = (doc as any).lastAutoTable.finalY + 8;
+  y = drawSubheader(doc, "Rastreabilidade por fonte e ano", y);
+  const scope2Rows = sources.filter(source => source.scope === 2 && !source.isBiomass).flatMap(source => years.filter(year => source.years[year]).map(year => {
+    const result = scope2SourceYear(source, year);
+    return [source.source, String(year), fmt(result.activityData), String(result.locationEmissionFactor), fmt(result.locationEmission),
+      result.marketEmissionFactor === null ? "N/I" : String(result.marketEmissionFactor), result.marketEmission === null ? "Não informado" : fmt(result.marketEmission), result.marketInstrument ?? "Não informado"];
+  }));
+  autoTable(doc, {
+    startY: y,
+    head: [["Fonte", "Ano", "MWh", "FE loc.", "Localização (tCO2e)", "FE merc.", "Mercado (tCO2e)", "Instrumento"]],
+    body: scope2Rows.length ? scope2Rows : [["Nenhuma fonte de Escopo 2 cadastrada", "", "", "", "", "", "", ""]],
+    theme: "striped", styles: { fontSize: 6.5, cellPadding: 1.5, overflow: "linebreak" },
+    headStyles: { fillColor: SCOPE_COLORS[2] as any, textColor: [255, 255, 255] }, margin: { left: 14, right: 14 },
+  });
 
   // ===== ECOVADIS COMPLIANCE PAGE =====
   doc.addPage();
@@ -376,9 +399,9 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   );
   y = drawBullet(
     doc,
-    `Escopo 2 - Energia Elétrica (Indiretas): ${fmt(getScopeTotal(sources, 2, latestYear))} tCO2e`,
+    `Escopo 2 - localização: ${fmt(latestScope2.locationBased)} tCO2e | mercado: ${latestScope2.marketBased === null ? "não informado" : `${fmt(latestScope2.marketBased)} tCO2e`}`,
     y,
-    { secondary: "Abordagem location-based e market-based, quando aplicavel." }
+    { secondary: "Reporte duplo sobre o mesmo consumo; os dois métodos não são somados. Mercado exige cobertura completa e evidências contratuais." }
   );
   y = drawBullet(
     doc,
@@ -398,7 +421,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFont("times", "bold");
   doc.setTextColor(...GREEN);
   doc.text(
-    `EMISSÕES TOTAIS REPORTADAS: ${fmt(getTotalEmissions(sources, latestYear))} tCO2e (${latestYear})`,
+    `TOTAL REPORTADO - LOCALIZAÇÃO: ${fmt(getTotalEmissions(sources, latestYear))} tCO2e (${latestYear})`,
     105,
     y + 2,
     { align: "center" }
@@ -652,7 +675,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   const legendY1 = panel1Y + panel1H - 6;
   const legendItems1 = [
     { label: "Escopo 1 - Diretas", color: SCOPE_COLORS[1] },
-    { label: "Escopo 2 - Eletricidade", color: SCOPE_COLORS[2] },
+    { label: "Escopo 2 - localização", color: SCOPE_COLORS[2] },
     { label: "Escopo 3 - Indiretas", color: SCOPE_COLORS[3] },
   ];
   let lx = panel1X + 6;
@@ -679,7 +702,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
   const latestData = [
     { label: "Escopo 1", value: getScopeTotal(sources, 1, latestYear), color: SCOPE_COLORS[1] },
-    { label: "Escopo 2", value: getScopeTotal(sources, 2, latestYear), color: SCOPE_COLORS[2] },
+    { label: "Escopo 2 (localização)", value: getScopeTotal(sources, 2, latestYear), color: SCOPE_COLORS[2] },
     { label: "Escopo 3", value: getScopeTotal(sources, 3, latestYear), color: SCOPE_COLORS[3] },
   ].filter(d => d.value > 0);
   const pieTotal = latestData.reduce((s, d) => s + d.value, 0) || 1;
@@ -845,10 +868,12 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
     // Intensity rows per scope + total
     const intItems = [
-      { label: "Total", getter: (yr: number) => getTotalEmissions(sources, yr) },
-      { label: "Escopo 1", getter: (yr: number) => getScopeTotal(sources, 1, yr) },
-      { label: "Escopo 2", getter: (yr: number) => getScopeTotal(sources, 2, yr) },
-      { label: "Escopo 3", getter: (yr: number) => getScopeTotal(sources, 3, yr) },
+      { label: "Total - localização", getter: (yr: number): number | null => getTotalEmissions(sources, yr) },
+      { label: "Total - mercado", getter: (yr: number): number | null => inventoryTotalByScope2Method(sources, yr, "market") },
+      { label: "Escopo 1", getter: (yr: number): number | null => getScopeTotal(sources, 1, yr) },
+      { label: "Escopo 2 - localização", getter: (yr: number): number | null => getScopeTotal(sources, 2, yr) },
+      { label: "Escopo 2 - mercado", getter: (yr: number): number | null => scope2YearTotals(sources, yr).marketBased },
+      { label: "Escopo 3", getter: (yr: number): number | null => getScopeTotal(sources, 3, yr) },
     ];
 
     intItems.forEach(item => {
@@ -858,10 +883,10 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       years.forEach((yr, i) => {
         const vol = productionByYear[yr] || 0;
         const emission = item.getter(yr);
-        const intensity = vol > 0 ? emission / vol : 0;
-        row.push(vol > 0 ? intensity.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) : "-");
-        if (i === years.length - 1) lastVal = vol > 0 ? intensity : null;
-        if (i === years.length - 2) prevVal = vol > 0 ? intensity : null;
+        const intensity = vol > 0 && emission !== null ? emission / vol : null;
+        row.push(intensity !== null ? intensity.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) : "-");
+        if (i === years.length - 1) lastVal = intensity;
+        if (i === years.length - 2) prevVal = intensity;
       });
       if (lastVal !== null && prevVal !== null && prevVal > 0) {
         const variation = ((lastVal - prevVal) / prevVal) * 100;
@@ -969,7 +994,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     const intLegendItems: { label: string; color: readonly [number, number, number] }[] = [
       { label: "Total", color: GREEN },
       { label: "Escopo 1", color: SCOPE_COLORS[1] },
-      { label: "Escopo 2", color: SCOPE_COLORS[2] },
+      { label: "Escopo 2 (localização)", color: SCOPE_COLORS[2] },
       { label: "Escopo 3", color: SCOPE_COLORS[3] },
     ];
     intLegendItems.forEach((item, i) => {
@@ -1067,7 +1092,9 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     doc.setTextColor(...DARK);
     doc.setFont("times", "bold");
     const scopeTotal = getScopeTotal(sources, scope, latestYear);
-    doc.text(`Total Escopo ${scope} (${latestYear}): ${fmt(scopeTotal)} tCO2e`, 14, y);
+    doc.text(scope === 2
+      ? `Total Escopo 2 (${latestYear}) - localização: ${fmt(scopeTotal)} tCO2e | mercado: ${latestScope2.marketBased === null ? "não informado" : `${fmt(latestScope2.marketBased)} tCO2e`}`
+      : `Total Escopo ${scope} (${latestYear}): ${fmt(scopeTotal)} tCO2e`, 14, y);
     y += 8;
   }
 
@@ -1113,6 +1140,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     "Os potenciais de aquecimento global (GWP) utilizados sao do AR5 (IPCC Fifth Assessment Report, 2014).",
     "Os gases reportados incluem: CO2, CH4, N2O, HFCs, PFCs, SF6 e NF3, conforme Protocolo de Quioto e Emenda de Doha.",
     "Emissões de CO2 biogenico (biomassa) sao reportadas separadamente, conforme orientacao do GHG Protocol.",
+    "Escopo 2 apresenta reporte duplo: localização pelo fator médio da rede/SIN ou fator documentado e mercado por fatores de fornecedores, contratos ou certificados. Os resultados não são somados; ausência de fator de mercado não é tratada como zero.",
     "Os fatores de emissão utilizados provem de fontes oficiais: IPCC 2006, MCTI, DEFRA, Ecoinvent e publicacoes setoriais.",
     `Ano-base: ${companyInfo.baseYear}. Anos cobertos pelo inventário: ${years.join(", ")}.`,
     "Os calculos seguem a formula: Emissão (tCO2e) = Dado de Atividade x Fator de Emissão x GWP.",

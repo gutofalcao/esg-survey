@@ -1,11 +1,12 @@
 import type { Organization } from "@/contexts/OrganizationContext";
 import type { Tables } from "@/integrations/supabase/types";
 import type { CompanyInfo, EmissionSource, ReductionAction, ReductionTarget } from "@/data/ghgData";
-import { getTotalEmissions } from "@/data/ghgData";
+import { inventoryTotalByScope2Method, normalizeLegacyScope2Sources, type Scope2Method } from "@/lib/scope2";
 
-export function clientReportIntensity(sources: EmissionSource[], production: { year: number; volume: number; unit: string }[], year: number) {
+export function clientReportIntensity(sources: EmissionSource[], production: { year: number; volume: number; unit: string }[], year: number, method: Scope2Method = "location") {
   const row = production.find(item => item.year === year && ["t", "toneladas"].includes(item.unit) && item.volume > 0);
-  return row ? getTotalEmissions(sources, year) / row.volume : null;
+  const total = inventoryTotalByScope2Method(sources, year, method);
+  return row && total !== null ? total / row.volume : null;
 }
 
 export interface ClientReportRows {
@@ -16,12 +17,12 @@ export interface ClientReportRows {
   certificates: Tables<"verification_certificates">[];
 }
 
-export function buildClientReport(org: Organization, rows: ClientReportRows, selectedYears: number[]) {
+export function buildClientReport(org: Organization, rows: ClientReportRows, selectedYears: number[], gridFactors: Record<number, number> = {}) {
   const years = [...new Set(selectedYears)].filter(year => org.inventory_years.includes(year)).sort((a, b) => a - b);
   if (!years.length) throw new Error("Selecione ao menos um ano do inventário.");
   const active = <T extends { organization_id: string; deleted_at: string | null }>(items: T[]) =>
     items.filter(row => row.organization_id === org.id && row.deleted_at === null);
-  const sources: EmissionSource[] = active(rows.sources).map(row => ({
+  const rawSources: EmissionSource[] = active(rows.sources).map(row => ({
     id: row.id, scope: row.scope as EmissionSource["scope"], categoryId: row.category_id,
     source: row.source, description: row.description, gas: row.gas as EmissionSource["gas"],
     inputUnit: row.input_unit, emissionFactor: row.emission_factor,
@@ -29,6 +30,7 @@ export function buildClientReport(org: Organization, rows: ClientReportRows, sel
     methodology: row.methodology,
     years: Object.fromEntries(Object.entries(row.years ?? {}).filter(([year]) => years.includes(Number(year)))) as EmissionSource["years"],
   })).filter(source => Object.keys(source.years).length > 0);
+  const sources = normalizeLegacyScope2Sources(rawSources, gridFactors);
   const actions: ReductionAction[] = active(rows.actions).map(row => ({
     id: row.id, title: row.title, description: row.description, scope: row.scope as ReductionAction["scope"],
     categoryId: row.category_id, estimatedReduction: row.estimated_reduction,

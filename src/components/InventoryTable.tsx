@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmissionSource, YEARS as DEFAULT_YEARS, getVariation, getCategoryLabel, type GHGGas } from "@/data/ghgData";
 import { recalculateYears } from "@/lib/emissionMath";
+import { scope2SourceYear } from "@/lib/scope2";
 import { Pencil, Check, X, Trash2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 
@@ -123,7 +124,7 @@ export default function InventoryTable({ sources, onUpdateSource, onRemoveSource
               <TableHead>Gás</TableHead>
               <TableHead className="text-right">Fator Emissão</TableHead>
               {YEARS.map(y => (
-                <TableHead key={y} className="text-right">{y}<br /><span className="text-[10px] text-muted-foreground">Atividade → tCO₂e</span></TableHead>
+                <TableHead key={y} className="text-right">{y}<br /><span className="text-[10px] text-muted-foreground">Atividade → localização / mercado</span></TableHead>
               ))}
               <TableHead className="text-right">Variação</TableHead>
               {editable && <TableHead className="text-center w-20">Ações</TableHead>}
@@ -190,9 +191,13 @@ export default function InventoryTable({ sources, onUpdateSource, onRemoveSource
                     {YEARS.map(y => {
                       const yearData = isEditing ? editState?.years[y] : item.years[y];
                       const actData = yearData?.activityData || 0;
-                      const emission = isEditing && editState
-                        ? recalculateYears(item, { emissionFactor: editState.emissionFactor, activity: { [y]: actData } })[y].emission
-                        : (yearData?.emission || 0);
+                      const recalculated: EmissionSource["years"][number] | undefined = isEditing && editState
+                        ? recalculateYears(item, { emissionFactor: editState.emissionFactor, activity: { [y]: actData } })[y]
+                        : yearData;
+                      const emission = recalculated?.emission || 0;
+                      const marketEmission = item.scope === 2
+                        ? isEditing ? recalculated?.marketEmission : scope2SourceYear(item, y).marketEmission
+                        : undefined;
 
                       return (
                         <TableCell key={y} className="text-right">
@@ -206,13 +211,15 @@ export default function InventoryTable({ sources, onUpdateSource, onRemoveSource
                                 className="h-7 text-xs w-24 text-right"
                               />
                               <span className="text-[10px] text-muted-foreground tabular-nums">
-                                = {emission.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e
+                                L: {emission.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e
+                                {item.scope === 2 && <><br />M: {marketEmission == null ? "não informado" : `${marketEmission.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} tCO₂e`}</>}
                               </span>
                             </div>
                           ) : (
                             <div className="flex flex-col items-end">
                               <span className="text-[10px] text-muted-foreground tabular-nums">{actData.toLocaleString("pt-BR")} {item.inputUnit}</span>
-                              <span className="tabular-nums font-medium">{(yearData?.emission || 0).toLocaleString("pt-BR")}</span>
+                              <span className="tabular-nums font-medium">{(yearData?.emission || 0).toLocaleString("pt-BR")}{item.scope === 2 && " (L)"}</span>
+                              {item.scope === 2 && <span className="text-[10px] text-muted-foreground tabular-nums">{marketEmission == null ? "Mercado não informado" : `${marketEmission.toLocaleString("pt-BR")} (M)`}</span>}
                             </div>
                           )}
                         </TableCell>

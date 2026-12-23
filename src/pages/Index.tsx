@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import EmissionsSummary from "@/components/EmissionsSummary";
 import EmissionsChart from "@/components/EmissionsChart";
+import Scope2Comparison from "@/components/Scope2Comparison";
 import InventoryTable from "@/components/InventoryTable";
 import TargetForm from "@/components/TargetForm";
 import ActionForm from "@/components/ActionForm";
@@ -168,6 +169,7 @@ const Index = () => {
 
           <TabsContent value="overview" className="space-y-6">
             <EmissionsChart sources={sources} years={orgYears} selectedYear={overviewYear} />
+            {overviewYear !== undefined && <Scope2Comparison sources={sources} year={overviewYear} production={production} />}
             <IntensityDashboard sources={sources} production={production} years={orgYears} />
           </TabsContent>
 
@@ -189,6 +191,7 @@ const Index = () => {
               <div className="h-3 w-3 rounded-full bg-scope2" />
               <h2 className="text-lg font-display font-bold">Escopo 2 — Energia Elétrica</h2>
             </div>
+            {overviewYear !== undefined && <Scope2Comparison sources={sources} year={overviewYear} production={production} />}
             <ElectricityForm {...formProps} />
           </TabsContent>
 

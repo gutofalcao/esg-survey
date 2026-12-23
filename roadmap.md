@@ -40,7 +40,7 @@
 - [x] Usar os anos do inventário da empresa na tabela e nos formulários de combustão e fugitivas.
 - [x] Corrigir os fatores auxiliares de transporte (kg) e resíduos (t) e remover o fator padrão silencioso do SIN.
 - [ ] Conferir os fatores anuais do SIN e dos combustíveis com as publicações oficiais (aguardando a planilha do MCTI/PBGHGP).
-- [ ] Reporte duplo do Escopo 2 (localização e mercado) lado a lado.
+- [x] Reporte duplo do Escopo 2 (localização e mercado) lado a lado, com evidências, importação, relatórios, PDF e testes.
 - [ ] Aceite explícito dos Termos no acesso com Google.
 - [ ] Substituir a exclusão definitiva de empresa no Super Admin por cancelamento.
 - [ ] Controle da vigência de 18 meses por inventário e envio automático de convites por e-mail.

@@ -3,9 +3,11 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useOrganization, type Organization } from "@/contexts/OrganizationContext";
 import { useClientReport } from "@/hooks/useClientReport";
+import { useReferenceData } from "@/hooks/useReferenceData";
 import { buildClientReport, clientReportIntensity } from "@/lib/clientReports";
 import { loadOrgLogo } from "@/lib/orgLogo";
 import { getScopeTotal, getTotalEmissions, getBiomassTotal } from "@/data/ghgData";
+import { inventoryTotalByScope2Method, scope2YearTotals } from "@/lib/scope2";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,10 +25,11 @@ function ReportContent({ org }: { org: Organization }) {
   const [years, setYears] = useState<number[]>([...org.inventory_years].sort((a, b) => a - b));
   const [previewOpen, setPreviewOpen] = useState(false);
   const query = useClientReport(org.id);
+  const { sinFactors, loading: referenceLoading } = useReferenceData();
   const logo = useQuery({ queryKey: ["report-logo", org.id, org.logo_path], queryFn: () => loadOrgLogo(org.logo_path) });
-  const report = useMemo(() => query.data && years.length ? buildClientReport(org, query.data, years) : null, [org, query.data, years]);
+  const report = useMemo(() => query.data && years.length ? buildClientReport(org, query.data, years, sinFactors) : null, [org, query.data, years, sinFactors]);
   const missingYears = report?.companyInfo.inventoryYears.filter(year => !report.sources.some(source => source.years[year])) ?? [];
-  const ready = report && report.sources.length > 0 && !missingYears.length && !query.isFetching && !query.isError && !logo.isPending && (!org.logo_path || logo.data);
+  const ready = report && report.sources.length > 0 && !missingYears.length && !query.isFetching && !query.isError && !referenceLoading && !logo.isPending && (!org.logo_path || logo.data);
 
   return <div className="space-y-6">
     <section className="flex flex-wrap items-start justify-between gap-5 border-b pb-6">
@@ -54,12 +57,16 @@ function ReportContent({ org }: { org: Organization }) {
       {!!missingYears.length && <p role="status" className="text-sm text-destructive">Sem dados de emissão em {missingYears.join(", ")}. Selecione somente anos com inventário registrado.</p>}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Resumo do inventário</h3><Badge variant="secondary">{report.sources.length} fontes registradas</Badge></div>
-        <div className="overflow-x-auto rounded-md border"><table className="w-full text-sm"><caption className="sr-only">Emissões anuais de {org.name} em tCO₂e</caption><thead className="border-b bg-muted/50"><tr>{["Ano", "Escopo 1", "Escopo 2", "Escopo 3", "Total (tCO₂e)", "CO₂ biogênico (t)", "Intensidade (tCO₂e/t)"].map(label => <th key={label} className="whitespace-nowrap p-3 text-right font-medium first:text-left">{label}</th>)}</tr></thead><tbody>
+        <div className="overflow-x-auto rounded-md border"><table className="w-full text-sm"><caption className="sr-only">Emissões anuais de {org.name} em tCO₂e</caption><thead className="border-b bg-muted/50"><tr>{["Ano", "Escopo 1", "Escopo 2 localização", "Escopo 2 mercado", "Escopo 3", "Total localização (tCO₂e)", "Total mercado (tCO₂e)", "CO₂ biogênico (t)", "Intensidade localização (tCO₂e/t)", "Intensidade mercado (tCO₂e/t)"].map(label => <th key={label} className="whitespace-nowrap p-3 text-right font-medium first:text-left">{label}</th>)}</tr></thead><tbody>
           {report.companyInfo.inventoryYears.map(year => {
             const hasData = !missingYears.includes(year);
             const total = getTotalEmissions(report.sources, year);
+            const marketScope2 = scope2YearTotals(report.sources, year).marketBased;
+            const totalMarket = inventoryTotalByScope2Method(report.sources, year, "market");
             const intensity = clientReportIntensity(report.sources, report.production, year);
-            return <tr key={year} className="border-b last:border-0"><th className="p-3 text-left font-medium">{year}</th>{([1, 2, 3] as const).map(scope => <td key={scope} className="p-3 text-right tabular-nums">{hasData ? fmt(getScopeTotal(report.sources, scope, year)) : "—"}</td>)}<td className="p-3 text-right font-semibold tabular-nums">{hasData ? fmt(total) : "—"}</td><td className="p-3 text-right tabular-nums">{hasData ? fmt(getBiomassTotal(report.sources, year)) : "—"}</td><td className="p-3 text-right tabular-nums">{hasData && intensity !== null ? intensity.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 }) : "—"}</td></tr>;
+            const marketIntensity = clientReportIntensity(report.sources, report.production, year, "market");
+            const intensityFmt = (value: number | null) => value === null ? "—" : value.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+            return <tr key={year} className="border-b last:border-0"><th className="p-3 text-left font-medium">{year}</th><td className="p-3 text-right tabular-nums">{hasData ? fmt(getScopeTotal(report.sources, 1, year)) : "—"}</td><td className="p-3 text-right tabular-nums">{hasData ? fmt(getScopeTotal(report.sources, 2, year)) : "—"}</td><td className="p-3 text-right tabular-nums">{!hasData ? "—" : marketScope2 === null ? "Não informado" : fmt(marketScope2)}</td><td className="p-3 text-right tabular-nums">{hasData ? fmt(getScopeTotal(report.sources, 3, year)) : "—"}</td><td className="p-3 text-right font-semibold tabular-nums">{hasData ? fmt(total) : "—"}</td><td className="p-3 text-right font-semibold tabular-nums">{!hasData ? "—" : totalMarket === null ? "Não calculável" : fmt(totalMarket)}</td><td className="p-3 text-right tabular-nums">{hasData ? fmt(getBiomassTotal(report.sources, year)) : "—"}</td><td className="p-3 text-right tabular-nums">{hasData ? intensityFmt(intensity) : "—"}</td><td className="p-3 text-right tabular-nums">{hasData ? intensityFmt(marketIntensity) : "—"}</td></tr>;
           })}
         </tbody></table></div>
       </section>

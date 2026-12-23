@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmissionSource, getScopeTotal, getBiomassTotal, YEARS } from "@/data/ghgData";
+import { scope2YearTotals } from "@/lib/scope2";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   ResponsiveContainer, PieChart, Pie, Cell, LabelList,
@@ -35,7 +36,8 @@ export default function EmissionsChart({ sources, years, selectedYear }: Props) 
   const barData = yearList.map(year => ({
     year: year.toString(),
     "Escopo 1": getScopeTotal(sources, 1, year),
-    "Escopo 2": getScopeTotal(sources, 2, year),
+    "Escopo 2 (localização)": getScopeTotal(sources, 2, year),
+    "Escopo 2 (mercado)": scope2YearTotals(sources, year).marketBased,
     "Escopo 3": getScopeTotal(sources, 3, year),
     "Biomassa": getBiomassTotal(sources, year),
   }));
@@ -45,19 +47,20 @@ export default function EmissionsChart({ sources, years, selectedYear }: Props) 
 
   const pieData = [
     { name: "Escopo 1", value: getScopeTotal(sources, 1, currentYear) },
-    { name: "Escopo 2", value: getScopeTotal(sources, 2, currentYear) },
+    { name: "Escopo 2 (localização)", value: getScopeTotal(sources, 2, currentYear) },
     { name: "Escopo 3", value: getScopeTotal(sources, 3, currentYear) },
   ].filter(d => d.value > 0);
 
   const totalPie = pieData.reduce((s, d) => s + d.value, 0);
   const showBiomassBar = barData.some(d => d.Biomassa > 0);
+  const showMarketBar = barData.some(d => d["Escopo 2 (mercado)"] !== null);
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card className="animate-fade-in shadow-sm" style={{ animationDelay: "200ms" }}>
         <CardHeader className="pb-2">
           <CardTitle className="font-display text-base">Comparativo de Emissões por Ano</CardTitle>
-          <p className="text-xs text-muted-foreground">tCO₂e por escopo {showBiomassBar && "(biomassa exibida separadamente)"}</p>
+          <p className="text-xs text-muted-foreground">tCO₂e por escopo; os dois métodos do Escopo 2 não se somam {showBiomassBar && "· biomassa exibida separadamente"}</p>
         </CardHeader>
         <CardContent>
           <div className="h-[320px]">
@@ -91,7 +94,8 @@ export default function EmissionsChart({ sources, years, selectedYear }: Props) 
                 />
                 <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" />
                 <Bar dataKey="Escopo 1" fill="url(#grad-s1)" radius={[6, 6, 0, 0]} maxBarSize={42} />
-                <Bar dataKey="Escopo 2" fill="url(#grad-s2)" radius={[6, 6, 0, 0]} maxBarSize={42} />
+                <Bar dataKey="Escopo 2 (localização)" fill="url(#grad-s2)" radius={[6, 6, 0, 0]} maxBarSize={42} />
+                {showMarketBar && <Bar dataKey="Escopo 2 (mercado)" fill="hsl(var(--primary))" fillOpacity={0.75} radius={[6, 6, 0, 0]} maxBarSize={42} />}
                 <Bar dataKey="Escopo 3" fill="url(#grad-s3)" radius={[6, 6, 0, 0]} maxBarSize={42} />
                 {showBiomassBar && (
                   <Bar dataKey="Biomassa" fill="url(#grad-bio)" radius={[6, 6, 0, 0]} maxBarSize={42} />

@@ -56,6 +56,31 @@ describe("importação de planilha", () => {
     expect(r.errors.map(e => e.row)).toEqual([2, 3, 5]);
     expect(r.sources).toHaveLength(1);
   });
+  it("importa os dois métodos do Escopo 2 sobre o mesmo consumo", () => {
+    const row = { Escopo: 2, Categoria: "Eletricidade (Grid/SIN)", Fonte: "Matriz", Gás: "CO2", GWP: "",
+      "Unidade do dado": "MWh", "Fator de emissão": "0,0817", "Unidade do fator": "tCO2/MWh",
+      Ano: 2024, "Dado de atividade": 1000, "Fator de mercado (tCO2/MWh)": "0,02", "Instrumento de mercado": "Contrato ABC" };
+    const r = parseImportRows([row], [2024], id);
+    expect(r.errors).toEqual([]);
+    expect(r.sources[0].years[2024].emission).toBeCloseTo(81.7, 9);
+    expect(r.sources[0].years[2024]).toMatchObject({ marketEmission: 20, marketEmissionFactor: 0.02, marketInstrument: "Contrato ABC" });
+  });
+  it("não importa fator de mercado sem evidência", () => {
+    const row = { Escopo: 2, Categoria: "Eletricidade (Grid/SIN)", Fonte: "Matriz", Gás: "CO2", GWP: "",
+      "Unidade do dado": "MWh", "Fator de emissão": 0.0817, "Unidade do fator": "tCO2/MWh",
+      Ano: 2024, "Dado de atividade": 1000, "Fator de mercado (tCO2/MWh)": 0 };
+    const r = parseImportRows([row], [2024], id);
+    expect(r.errors[0].message).toContain("Instrumento");
+    expect(r.sources).toHaveLength(0);
+  });
+  it("não recalcula localização em unidade divergente ao importar mercado", () => {
+    const row = { Escopo: 2, Categoria: "Eletricidade (Grid/SIN)", Fonte: "Matriz", Gás: "CO2", GWP: "",
+      "Unidade do dado": "MWh", "Fator de emissão": 81.7, "Unidade do fator": "kgCO2/MWh",
+      Ano: 2024, "Dado de atividade": 1000, "Fator de mercado (tCO2/MWh)": 0.02, "Instrumento de mercado": "Contrato ABC" };
+    const r = parseImportRows([row], [2024], id);
+    expect(r.errors[0].message).toContain("tCO2/MWh");
+    expect(r.sources).toHaveLength(0);
+  });
   it("ignora linhas vazias", () => {
     const r = parseImportRows([{}, { Escopo: "" }], [2024], id);
     expect(r.rowsRead).toBe(0);

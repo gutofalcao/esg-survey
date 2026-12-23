@@ -4,6 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { EmissionSource, CompanyInfo, getScopeTotal, getTotalEmissions, DEFAULT_GWP, CONSOLIDATION_LABELS, getCategoryLabel } from "@/data/ghgData";
 import { BookOpen, Calculator, FileCheck2, Sigma, Info } from "lucide-react";
+import { inventoryTotalByScope2Method, scope2YearTotals } from "@/lib/scope2";
 
 interface Props {
   sources: EmissionSource[];
@@ -36,7 +37,7 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
             <li><strong>Gases reportados:</strong> CO₂, CH₄, N₂O, HFCs, PFCs, SF₆ e NF₃ (7 gases do Protocolo de Quioto).</li>
             <li><strong>Métricas de GWP:</strong> AR5 do IPCC (horizonte de 100 anos).</li>
             <li><strong>Emissões de CO₂ biogênico</strong> (queima de biomassa) são reportadas <em>separadamente</em>, fora dos totais de Escopos 1, 2 e 3. O CH₄ e o N₂O da mesma queima entram no Escopo 1.</li>
-            <li><strong>Escopo 2:</strong> abordagem <em>location-based</em> (fator médio do SIN/MCTI) e/ou <em>market-based</em> quando há contratos específicos (mercado livre, I-REC).</li>
+            <li><strong>Escopo 2 — reporte duplo:</strong> o mesmo consumo é calculado por <em>location-based</em> (fator médio do SIN/MCTI ou fator de localização documentado) e <em>market-based</em> (fornecedor, contrato ou certificado). Os resultados não são somados; mercado sem dado permanece “não informado”, nunca igual a localização ou zero.</li>
             <li><strong>Unidade de reporte:</strong> tCO₂e (toneladas de CO₂ equivalente).</li>
           </ul>
         </CardContent>
@@ -71,7 +72,11 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
             </div>
             <div className="rounded-md border p-3">
               <p className="font-semibold mb-1">Eletricidade — Location-based</p>
-              <p className="font-mono text-xs">E = Consumo (MWh) × FE_SIN (tCO₂/MWh)</p>
+              <p className="font-mono text-xs">E_localização = Consumo (MWh) × FE_SIN (tCO₂/MWh)</p>
+            </div>
+            <div className="rounded-md border p-3">
+              <p className="font-semibold mb-1">Eletricidade — Market-based</p>
+              <p className="font-mono text-xs">E_mercado = Consumo (MWh) × FE_contrato (tCO₂/MWh)</p>
             </div>
           </div>
 
@@ -108,9 +113,11 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
                   <TableRow>
                     <TableHead>Ano</TableHead>
                     <TableHead className="text-right">Escopo 1</TableHead>
-                    <TableHead className="text-right">Escopo 2</TableHead>
+                    <TableHead className="text-right">Escopo 2 (localização)</TableHead>
+                    <TableHead className="text-right">Escopo 2 (mercado)</TableHead>
                     <TableHead className="text-right">Escopo 3</TableHead>
-                    <TableHead className="text-right">Total (tCO₂e)</TableHead>
+                    <TableHead className="text-right">Total localização (tCO₂e)</TableHead>
+                    <TableHead className="text-right">Total mercado (tCO₂e)</TableHead>
                     <TableHead className="text-right">Δ% vs. ano anterior</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -119,7 +126,9 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
                     const e1 = getScopeTotal(sources, 1, y);
                     const e2 = getScopeTotal(sources, 2, y);
                     const e3 = getScopeTotal(sources, 3, y);
+                    const e2Market = scope2YearTotals(sources, y).marketBased;
                     const total = getTotalEmissions(sources, y);
+                    const totalMarket = inventoryTotalByScope2Method(sources, y, "market");
                     const prev = idx > 0 ? getTotalEmissions(sources, years[idx - 1]) : 0;
                     const v = idx > 0 ? variation(total, prev) : null;
                     return (
@@ -127,8 +136,10 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
                         <TableCell className="font-semibold">{y}{y === companyInfo.baseYear && <Badge variant="outline" className="ml-2 text-[10px]">base</Badge>}</TableCell>
                         <TableCell className="text-right font-mono">{e1.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</TableCell>
                         <TableCell className="text-right font-mono">{e2.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</TableCell>
+                        <TableCell className="text-right font-mono">{e2Market === null ? "Não informado" : e2Market.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</TableCell>
                         <TableCell className="text-right font-mono">{e3.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</TableCell>
                         <TableCell className="text-right font-mono font-semibold">{total.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</TableCell>
+                        <TableCell className="text-right font-mono font-semibold">{totalMarket === null ? "Não calculável" : totalMarket.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</TableCell>
                         <TableCell className={`text-right font-mono ${v === null ? "text-muted-foreground" : v > 0 ? "text-destructive" : "text-primary"}`}>
                           {v === null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(2)}%`}
                         </TableCell>

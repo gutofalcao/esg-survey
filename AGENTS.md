@@ -28,3 +28,4 @@
 
 ## Emission math
 - Every emission value is computed by the pure, tested src/lib/emissionMath.ts, never inline in a form or table: the factor unit's mass prefix decides the kg→t conversion, a per-year factor stored in `years` wins over the source factor, and combustion splits biogenic CO₂ into its own source. Why: forms, inline edits, imports and period entries once disagreed by 1000×.
+- Scope 2 dual reporting is centralized in pure, tested src/lib/scope2.ts: location stays in `emission`/`emissionFactor`, market uses `marketEmission`/`marketEmissionFactor` plus evidence, market totals stay null with incomplete coverage, and legacy market-only rows are normalized on read with annual grid factors. Why: both methods must share activity without double counting, silent fallbacks or rewriting historical records.

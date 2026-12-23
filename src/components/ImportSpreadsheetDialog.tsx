@@ -37,11 +37,12 @@ async function downloadTemplate(years: number[]) {
     ["• Biomassa (S/N): marque S somente na linha do CO₂ biogênico (etanol, lenha, bagaço), reportado separado. O CH₄ e o N₂O da mesma queima vão em outra linha, com N, pois entram no Escopo 1."],
     [`• Ano: precisa estar entre os anos do inventário da empresa (${years.join(", ") || "configure em Empresa"}).`],
     ["• Números podem ter vírgula decimal (2,603) e ponto de milhar (1.250)."],
+    ["• Escopo 2: o Fator de emissão representa localização. Preencha Fator de mercado (tCO2/MWh) somente com dado contratual e identifique o Instrumento de mercado; em branco, o mercado fica não informado."],
     ["• Se a fonte já existir (mesmo escopo, categoria, nome e gás), os anos importados atualizam os anos dela."],
     [""],
     ["Exemplo (não preencha esta aba; use a aba Importacao):"],
     [...IMPORT_HEADERS],
-    [1, "Combustão Estacionária", "Caldeira de forjamento", "Gás natural do forno", "CO2", "m³", "2,0", "kgCO2/m³", "", "N", "MCTI 2024", years[0] ?? 2025, "125.000"],
+    [1, "Combustão Estacionária", "Caldeira de forjamento", "Gás natural do forno", "CO2", "m³", "2,0", "kgCO2/m³", "", "N", "MCTI 2024", years[0] ?? 2025, "125.000", "", ""],
   ]);
   instr["!cols"] = [{ wch: 120 }];
   XLSX.utils.book_append_sheet(wb, instr, "Instruções");
