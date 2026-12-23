@@ -43,6 +43,8 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  // User whose companies are loaded; until it matches the session, routes keep showing the loading state.
+  const [orgsUserId, setOrgsUserId] = useState<string | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [currentOrgId, setCurrentOrgIdState] = useState<string | null>(
     () => localStorage.getItem(STORAGE_KEY)
@@ -71,6 +73,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     if (error) {
       console.error("Error loading organizations:", error);
       setOrganizations([]);
+      setOrgsUserId(userId);
       return;
     }
 
@@ -103,6 +106,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
       setCurrentOrgIdState(null);
       localStorage.removeItem(STORAGE_KEY);
     }
+    setOrgsUserId(userId);
   }, [setCurrentOrg]);
 
   const refreshOrgs = useCallback(async () => {
@@ -152,7 +156,7 @@ export function OrganizationProvider({ children }: { children: ReactNode }) {
     <OrganizationContext.Provider
       value={{
         session,
-        loading,
+        loading: loading || (!!session?.user && orgsUserId !== session.user.id),
         isSuperAdmin,
         organizations,
         currentOrg,

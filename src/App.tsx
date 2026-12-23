@@ -3,9 +3,11 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { OrganizationProvider } from "@/contexts/OrganizationContext";
+import { OrganizationProvider, useOrganization } from "@/contexts/OrganizationContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Index from "./pages/Index.tsx";
+import Landing from "./pages/Landing";
+import Onboarding from "./pages/Onboarding";
 import PublicInventories from "./pages/PublicInventories";
 import Clients from "./pages/Clients";
 import ClientReports from "./pages/ClientReports";
@@ -18,6 +20,13 @@ import SuperAdmin from "./pages/SuperAdmin.tsx";
 import NotFound from "./pages/NotFound.tsx";
 
 const queryClient = new QueryClient();
+
+// Visitors see the presentation page; signed-in people go straight to their inventory.
+function Home() {
+  const { session, loading } = useOrganization();
+  if (!loading && !session) return <Landing />;
+  return <ProtectedRoute><Index /></ProtectedRoute>;
+}
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -36,7 +45,8 @@ const App = () => (
             <Route path="/simulacoes" element={<ProtectedRoute requireOrg={false}><PublicInventories /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute requireOrg={false} requireSuperAdmin><SuperAdmin /></ProtectedRoute>} />
             <Route path="/org/members" element={<ProtectedRoute><OrganizationMembers /></ProtectedRoute>} />
-            <Route path="/" element={<ProtectedRoute><Index /></ProtectedRoute>} />
+            <Route path="/primeiros-passos" element={<ProtectedRoute requireOrg={false}><Onboarding /></ProtectedRoute>} />
+            <Route path="/" element={<Home />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </OrganizationProvider>

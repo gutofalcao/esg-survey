@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { rememberPostAuthPath, safeRedirectPath, takePostAuthPath } from "@/lib/entryRoute";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
@@ -16,19 +17,24 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const [searchParams, setSearchParams] = useSearchParams();
+  const mode = searchParams.get("modo") === "cadastro" ? "signup" : "login";
+  // Return path (an invitation link, for example) kept across the sign-in, including the Google round trip.
+  const redirectPath = safeRedirectPath(searchParams.get("redirect"));
+
   useEffect(() => {
+    if (redirectPath) rememberPostAuthPath(redirectPath);
+    const proceed = () => navigate(takePostAuthPath() ?? "/", { replace: true });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN") {
-        navigate("/", { replace: true });
-      }
+      if (event === "SIGNED_IN") proceed();
     });
 
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) navigate("/", { replace: true });
+      if (session) proceed();
     });
 
     return () => subscription.unsubscribe();
-  }, [navigate]);
+  }, [navigate, redirectPath]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,7 +52,7 @@ export default function Auth() {
     const { error } = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: window.location.origin },
+      options: { emailRedirectTo: `${window.location.origin}${redirectPath ?? "/"}` },
     });
     setLoading(false);
     if (error) {
@@ -58,7 +64,7 @@ export default function Auth() {
 
   const handleGoogleLogin = async () => {
     const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
+      redirect_uri: `${window.location.origin}/auth`,
     });
     if (result.error) {
       toast({ title: "Erro ao entrar com Google", description: String(result.error), variant: "destructive" });
@@ -90,7 +96,7 @@ export default function Auth() {
             <Leaf className="h-10 w-10 text-primary" />
           </div>
           <CardTitle className="text-2xl">Inventário GEE</CardTitle>
-          <CardDescription>Faça login para acessar o inventário de emissões</CardDescription>
+          <CardDescription>{mode === "signup" ? "Crie sua conta para cadastrar sua empresa e iniciar o inventário" : "Faça login para acessar o inventário de emissões"}</CardDescription>
         </CardHeader>
         <CardContent>
           <Button variant="outline" className="w-full mb-4" onClick={handleGoogleLogin}>
@@ -103,7 +109,7 @@ export default function Auth() {
             <div className="relative flex justify-center text-xs uppercase"><span className="bg-card px-2 text-muted-foreground">ou</span></div>
           </div>
 
-          <Tabs defaultValue="login">
+          <Tabs value={mode} onValueChange={value => setSearchParams(prev => { const next = new URLSearchParams(prev); if (value === "signup") next.set("modo", "cadastro"); else next.delete("modo"); return next; }, { replace: true })}>
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="login">Entrar</TabsTrigger>
               <TabsTrigger value="signup">Cadastrar</TabsTrigger>
@@ -148,6 +154,7 @@ export default function Auth() {
               </form>
             </TabsContent>
           </Tabs>
+          <Button asChild variant="link" className="mt-2 w-full text-sm text-muted-foreground"><Link to="/">Conhecer a plataforma</Link></Button>
         </CardContent>
       </Card>
     </div>

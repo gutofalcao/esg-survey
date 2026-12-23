@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { requiredEntryPath } from "@/lib/entryRoute";
 
 export default function ProtectedRoute({
   children,
@@ -29,9 +30,10 @@ export default function ProtectedRoute({
     return <Navigate to="/" replace />;
   }
 
-  if (requireOrg && !currentOrgId) {
-    // No org yet → send to selector
-    return <Navigate to="/select-org" replace />;
+  if (requireOrg) {
+    // No company yet → first-company setup; companies but none open → selector
+    const entry = requiredEntryPath({ organizationCount: organizations.length, isSuperAdmin, hasCurrentOrg: !!currentOrgId });
+    if (entry) return <Navigate to={entry} replace />;
   }
 
   return <>{children}</>;
