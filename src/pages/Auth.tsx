@@ -6,6 +6,8 @@ import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { LEGAL_VERSION } from "@/data/legalDocuments";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
@@ -16,6 +18,7 @@ export default function Auth() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [accepted, setAccepted] = useState(false);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = searchParams.get("modo") === "cadastro" ? "signup" : "login";
@@ -48,11 +51,19 @@ export default function Auth() {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!accepted) {
+      toast({ title: "Aceite os Termos de Uso e a Política de Privacidade para continuar", variant: "destructive" });
+      return;
+    }
     setLoading(true);
     const { error } = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: `${window.location.origin}${redirectPath ?? "/"}` },
+      options: {
+        emailRedirectTo: `${window.location.origin}${redirectPath ?? "/"}`,
+        // Evidence of acceptance kept with the account.
+        data: { terms_version: LEGAL_VERSION, terms_accepted_at: new Date().toISOString() },
+      },
     });
     setLoading(false);
     if (error) {
@@ -150,10 +161,19 @@ export default function Auth() {
                     <Input id="signup-password" type="password" placeholder="Mínimo 6 caracteres" className="pl-9" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} />
                   </div>
                 </div>
-                <Button type="submit" className="w-full" disabled={loading}>{loading ? "Cadastrando..." : "Cadastrar"}</Button>
+                <div className="flex items-start gap-2">
+                  <Checkbox id="signup-terms" className="mt-0.5" checked={accepted} onCheckedChange={value => setAccepted(value === true)} />
+                  <Label htmlFor="signup-terms" className="text-sm font-normal leading-snug text-muted-foreground">
+                    Li e aceito os <Link to="/termos" target="_blank" className="text-primary underline underline-offset-4">Termos de Uso</Link> e a <Link to="/privacidade" target="_blank" className="text-primary underline underline-offset-4">Política de Privacidade</Link>.
+                  </Label>
+                </div>
+                <Button type="submit" className="w-full" disabled={loading || !accepted}>{loading ? "Cadastrando..." : "Cadastrar"}</Button>
               </form>
             </TabsContent>
           </Tabs>
+          <p className="mt-4 text-center text-xs text-muted-foreground">
+            Ao entrar com o Google, você concorda com os <Link to="/termos" className="underline underline-offset-4">Termos de Uso</Link> e a <Link to="/privacidade" className="underline underline-offset-4">Política de Privacidade</Link>.
+          </p>
           <Button asChild variant="link" className="mt-2 w-full text-sm text-muted-foreground"><Link to="/">Conhecer a plataforma</Link></Button>
         </CardContent>
       </Card>

@@ -155,7 +155,10 @@ export default function Landing() {
 
       <footer className="container flex flex-col gap-2 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-center gap-2"><Leaf className="h-4 w-4 text-primary" />Inventário GEE</p>
-        <p>Cálculos alinhados ao Programa Brasileiro GHG Protocol.</p>
+        <nav aria-label="Documentos legais" className="flex gap-4">
+          <Link to="/termos" className="hover:text-foreground hover:underline">Termos de Uso</Link>
+          <Link to="/privacidade" className="hover:text-foreground hover:underline">Política de Privacidade</Link>
+        </nav>
       </footer>
     </div>
   );

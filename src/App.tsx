@@ -11,6 +11,8 @@ import Onboarding from "./pages/Onboarding";
 import PublicInventories from "./pages/PublicInventories";
 import Clients from "./pages/Clients";
 import ClientReports from "./pages/ClientReports";
+import Terms from "./pages/Terms";
+import Privacy from "./pages/Privacy";
 import Auth from "./pages/Auth.tsx";
 import ResetPassword from "./pages/ResetPassword.tsx";
 import SelectOrg from "./pages/SelectOrg.tsx";
@@ -37,6 +39,8 @@ const App = () => (
         <OrganizationProvider>
           <Routes>
             <Route path="/auth" element={<Auth />} />
+            <Route path="/termos" element={<Terms />} />
+            <Route path="/privacidade" element={<Privacy />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/invite/:token" element={<AcceptInvite />} />
             <Route path="/select-org" element={<ProtectedRoute requireOrg={false}><SelectOrg /></ProtectedRoute>} />
