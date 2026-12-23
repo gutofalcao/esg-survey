@@ -46,9 +46,9 @@ export default function EmissionsChart({ sources, years, selectedYear }: Props) 
   const biomassNow = getBiomassTotal(sources, currentYear);
 
   const pieData = [
-    { name: "Escopo 1", value: getScopeTotal(sources, 1, currentYear) },
-    { name: "Escopo 2 (localização)", value: getScopeTotal(sources, 2, currentYear) },
-    { name: "Escopo 3", value: getScopeTotal(sources, 3, currentYear) },
+    { name: "Escopo 1", color: SCOPE_COLORS[0], value: getScopeTotal(sources, 1, currentYear) },
+    { name: "Escopo 2 (localização)", color: SCOPE_COLORS[1], value: getScopeTotal(sources, 2, currentYear) },
+    { name: "Escopo 3", color: SCOPE_COLORS[2], value: getScopeTotal(sources, 3, currentYear) },
   ].filter(d => d.value > 0);
 
   const totalPie = pieData.reduce((s, d) => s + d.value, 0);
@@ -112,7 +112,7 @@ export default function EmissionsChart({ sources, years, selectedYear }: Props) 
           <p className="text-xs text-muted-foreground">Participação relativa de cada escopo no total {biomassNow > 0 && `· biomassa: ${fmt(biomassNow)} tCO₂e (separado)`}</p>
         </CardHeader>
         <CardContent>
-          <div className="h-[320px] relative">
+          {pieData.length === 0 ? <p className="flex h-[320px] items-center justify-center text-sm text-muted-foreground">Sem emissões lançadas em {currentYear}.</p> : <div className="h-[320px] relative">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -126,18 +126,18 @@ export default function EmissionsChart({ sources, years, selectedYear }: Props) 
                   stroke="hsl(var(--card))"
                   strokeWidth={3}
                 >
-                  {pieData.map((_, index) => (
-                    <Cell key={index} fill={SCOPE_COLORS[index]} />
+                  {pieData.map(slice => (
+                    <Cell key={slice.name} fill={slice.color} />
                   ))}
                   <LabelList
                     dataKey="value"
                     position="outside"
-                    formatter={(v: number) => `${((v / totalPie) * 100).toFixed(1)}%`}
+                    formatter={(v: number) => `${((v / totalPie) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}
                     style={{ fontSize: 11, fill: "hsl(var(--foreground))", fontWeight: 600 }}
                   />
                 </Pie>
                 <Tooltip
-                  formatter={(value: number, name: string) => [`${fmt(value)} tCO₂e (${((value / totalPie) * 100).toFixed(1)}%)`, name]}
+                  formatter={(value: number, name: string) => [`${fmt(value)} tCO₂e (${((value / totalPie) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`, name]}
                   contentStyle={tooltipStyle}
                 />
                 <Legend
@@ -152,7 +152,7 @@ export default function EmissionsChart({ sources, years, selectedYear }: Props) 
               <span className="text-xl font-display font-bold">{fmt(totalPie)}</span>
               <span className="text-[10px] text-muted-foreground">tCO₂e</span>
             </div>
-          </div>
+          </div>}
         </CardContent>
       </Card>
     </div>

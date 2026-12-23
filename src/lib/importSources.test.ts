@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseImportRows, parseNumber, parseCategory, parseGas } from "./importSources";
+import { isAmbiguousNumber, mergeImportedSource, parseImportRows, parseNumber, parseCategory, parseGas } from "./importSources";
 
 let n = 0;
 const id = () => `id-${++n}`;
@@ -80,6 +80,24 @@ describe("importação de planilha", () => {
     const r = parseImportRows([row], [2024], id);
     expect(r.errors[0].message).toContain("tCO2/MWh");
     expect(r.sources).toHaveLength(0);
+  });
+  it("não confunde decimal pequeno com milhar e recusa fator ambíguo", () => {
+    expect(parseNumber("0.125")).toBe(0.125);
+    expect(isAmbiguousNumber("2.603")).toBe(true);
+    const r = parseImportRows([{ ...base, "Fator de emissão": "2.603", Ano: 2024, "Dado de atividade": 1 }], [2024], id);
+    expect(r.errors[0].message).toContain("ambíguo");
+  });
+  it("recusa CH₄ marcado como biomassa", () => {
+    const r = parseImportRows([{ ...base, Gás: "CH4", "Biomassa (S/N)": "S", Ano: 2024, "Dado de atividade": 1 }], [2024], id);
+    expect(r.sources).toHaveLength(0);
+    expect(r.errors).toHaveLength(1);
+  });
+  it("reimportar preserva os outros anos e recusa unidade incompatível", () => {
+    const read = (over: Record<string, unknown>) => parseImportRows([{ ...base, "Dado de atividade": 1000, ...over }], [2024, 2025], id).sources[0];
+    const merged = mergeImportedSource(read({ Ano: 2024 }), read({ Ano: 2025, "Fator de emissão": "3,1" }))!;
+    expect(merged.years[2024].emission).toBeCloseTo(2.603, 9);
+    expect(merged.years[2025]).toMatchObject({ emissionFactor: 3.1 });
+    expect(mergeImportedSource(read({ Ano: 2024 }), read({ Ano: 2025, "Unidade do dado": "m3" }))).toBeNull();
   });
   it("ignora linhas vazias", () => {
     const r = parseImportRows([{}, { Escopo: "" }], [2024], id);

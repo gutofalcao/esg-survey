@@ -6,36 +6,40 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { YEARS } from "@/data/ghgData";
 import { ProductionRecord } from "@/hooks/useProductionData";
-import { Factory, Save, Trash2 } from "lucide-react";
+import ConfirmDelete from "@/components/ConfirmDelete";
+import { useOrganization } from "@/contexts/OrganizationContext";
+import { Factory, Save } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 
 interface Props {
   production: ProductionRecord[];
-  onUpsert: (record: Omit<ProductionRecord, "id">) => Promise<void>;
-  onRemove: (id: string) => Promise<void>;
+  onUpsert: (record: Omit<ProductionRecord, "id">) => Promise<boolean>;
+  onRemove: (id: string) => Promise<boolean>;
   years?: number[];
 }
 
 export default function ProductionDataForm({ production, onUpsert, onRemove, years: yearsProp }: Props) {
   const formYears = (yearsProp && yearsProp.length > 0 ? yearsProp : YEARS).slice().sort((a, b) => a - b);
 
-  const [values, setValues] = useState<Record<number, string>>(() => {
-    const init: Record<number, string> = {};
-    formYears.forEach(yr => {
-      const existing = production.find(p => p.year === yr);
-      init[yr] = existing ? String(existing.volume) : "";
-    });
-    return init;
-  });
+  const { canWrite } = useOrganization();
+  // Só guarda o que está sendo digitado; o valor gravado vem sempre dos dados carregados.
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [savingYear, setSavingYear] = useState<number | null>(null);
 
   const handleSave = async (year: number) => {
-    const vol = parseFloat(values[year]);
-    if (isNaN(vol) || vol < 0) {
-      toast({ title: "Informe um volume válido", variant: "destructive" });
+    const text = drafts[year];
+    if (text === undefined) return;
+    const volume = Number(text);
+    if (text.trim() === "" || !Number.isFinite(volume) || volume <= 0) {
+      toast({ title: "Informe um volume maior que zero", variant: "destructive" });
       return;
     }
-    await onUpsert({ year, volume: vol, unit: "toneladas", description: "Produção anual" });
-    toast({ title: `Produção ${year} salva: ${vol.toLocaleString("pt-BR")} t` });
+    setSavingYear(year);
+    const saved = await onUpsert({ year, volume, unit: "toneladas", description: "Produção anual" });
+    setSavingYear(null);
+    if (!saved) return;
+    setDrafts(({ [year]: _saved, ...rest }) => rest);
+    toast({ title: `Produção ${year} salva: ${volume.toLocaleString("pt-BR")} t` });
   };
 
   return (
@@ -72,9 +76,11 @@ export default function ProductionDataForm({ production, onUpsert, onRemove, yea
                       min={0}
                       step="any"
                       placeholder="Ex: 50000"
-                      value={values[year] || ""}
-                      onChange={e => setValues(prev => ({ ...prev, [year]: e.target.value }))}
-                      className="max-w-[200px]"
+                      disabled={!canWrite}
+                      aria-label={`Produção de ${year} em toneladas`}
+                      value={drafts[year] ?? (existing ? String(existing.volume) : "")}
+                      onChange={e => setDrafts(prev => ({ ...prev, [year]: e.target.value }))}
+                      className="min-w-32 max-w-[200px]"
                     />
                   </TableCell>
                   <TableCell>
@@ -87,16 +93,12 @@ export default function ProductionDataForm({ production, onUpsert, onRemove, yea
                     )}
                   </TableCell>
                   <TableCell>
-                    <div className="flex gap-1">
-                      <Button size="icon" variant="ghost" onClick={() => handleSave(year)} title="Salvar">
+                    {canWrite && <div className="flex gap-1">
+                      <Button size="icon" variant="ghost" disabled={drafts[year] === undefined || savingYear === year} onClick={() => handleSave(year)} title="Salvar" aria-label={`Salvar produção de ${year}`}>
                         <Save className="h-4 w-4" />
                       </Button>
-                      {existing && (
-                        <Button size="icon" variant="ghost" className="text-destructive" onClick={() => onRemove(existing.id)} title="Remover">
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </div>
+                      {existing && <ConfirmDelete name={`Produção de ${year}`} className="h-10 w-10" onConfirm={() => onRemove(existing.id)} />}
+                    </div>}
                   </TableCell>
                 </TableRow>
               );

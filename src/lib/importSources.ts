@@ -2,7 +2,7 @@ import {
   EmissionSource, GHGGas, GHG_GASES, DEFAULT_GWP,
   SCOPE1_CATEGORIES, SCOPE2_CATEGORIES, SCOPE3_CATEGORIES,
 } from "@/data/ghgData";
-import { emissionTonnes } from "@/lib/emissionMath";
+import { emissionTonnes, factorMass } from "@/lib/emissionMath";
 import { scope2YearEntry } from "@/lib/scope2";
 
 /** Cabeçalhos da aba "Importacao" da planilha modelo (ordem de exibição). */
@@ -24,9 +24,25 @@ export function parseNumber(v: unknown): number | null {
   let s = String(v).trim().replace(/\s/g, "");
   if (!s) return null;
   if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
-  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
+}
+
+/** Texto como "2.603" pode ser 2,603 ou 2603: em um fator de emissão a diferença é de mil vezes. */
+export function isAmbiguousNumber(v: unknown): boolean {
+  return typeof v === "string" && /^[1-9]\d{0,2}\.\d{3}$/.test(v.trim());
+}
+
+const UNIT_ALIASES: Record<string, string> = {
+  l: "L", litro: "L", litros: "L", m3: "m3", "m³": "m3", kg: "kg", t: "t", ton: "t", tonelada: "t", toneladas: "t",
+  kwh: "kWh", mwh: "MWh", km: "km", tkm: "tkm", "passageiro-km": "passageiro_km", passageiro_km: "passageiro_km", pkm: "passageiro_km",
+  unidade: "unidade", unidades: "unidade", tco2e: "tCO2e", "tco₂e": "tCO2e",
+};
+/** Unidade do dado na grafia usada pelo aplicativo; unidades desconhecidas são mantidas como digitadas. */
+export function parseUnit(v: unknown): string {
+  const raw = String(v ?? "").trim();
+  return UNIT_ALIASES[raw.toLowerCase().replace(/\s/g, "")] ?? raw;
 }
 
 const GAS_ALIASES: Record<string, GHGGas> = {
@@ -68,13 +84,14 @@ const get = (row: Record<string, unknown>, header: string): unknown => {
 
 /**
  * Converte as linhas da planilha em fontes de emissão. Cada linha é uma fonte × ano;
- * linhas com mesma fonte/categoria/gás/fator são agrupadas em uma única fonte com vários anos.
+ * linhas com mesma fonte/categoria/gás são agrupadas em uma única fonte com vários anos.
  * Emissão em tCO₂e: fator em kg é dividido por 1000; fator em t (ex.: tCO2/MWh) não; dado já em tCO2e é repetido.
  */
 export function parseImportRows(
   rows: Record<string, unknown>[],
   allowedYears: number[],
   newId: () => string = () => crypto.randomUUID(),
+  gwpOf: (gas: GHGGas) => number = gas => DEFAULT_GWP[gas],
 ): ImportResult {
   const errors: ImportError[] = [];
   const groups = new Map<string, EmissionSource>();
@@ -96,27 +113,42 @@ export function parseImportRows(
     if (!source) return fail("Informe o nome da fonte.");
     const gas = parseGas(get(row, "Gás"));
     if (!gas) return fail(`Gás "${get(row, "Gás") ?? ""}" inválido. Use CO2, CH4, N2O, HFCs, PFCs, SF6 ou NF3.`);
-    const ef = parseNumber(get(row, "Fator de emissão"));
+    const inputUnit = parseUnit(get(row, "Unidade do dado"));
+    if (!inputUnit) return fail("Informe a Unidade do dado (ex.: L, m3, kg, t, MWh ou tCO2e).");
+    const direct = inputUnit === "tCO2e";
+
+    // Dado já em tCO₂e é a própria emissão: fator e GWP não se aplicam.
+    const efRaw = get(row, "Fator de emissão");
+    if (!direct && isAmbiguousNumber(efRaw)) return fail(`Fator de emissão "${efRaw}" é ambíguo. Use vírgula para decimais (ex.: 2,603).`);
+    const ef = direct ? 1 : parseNumber(efRaw);
     if (ef === null || ef < 0) return fail("Fator de emissão ausente ou inválido.");
+    const emissionFactorUnit = direct ? "tCO2e/tCO2e" : String(get(row, "Unidade do fator") ?? "").trim();
+    if (!/^(kg|t)/i.test(emissionFactorUnit)) return fail(`Unidade do fator "${emissionFactorUnit}" inválida. Comece por kg ou t (ex.: kgCO2/L, tCO2/MWh).`);
     const gwpRaw = get(row, "GWP");
-    const gwp = gwpRaw === undefined || String(gwpRaw).trim() === "" ? DEFAULT_GWP[gas] : parseNumber(gwpRaw);
+    const gwp = direct ? 1 : gwpRaw === undefined || String(gwpRaw).trim() === "" ? gwpOf(gas) : parseNumber(gwpRaw);
     if (gwp === null || gwp <= 0) return fail("GWP inválido.");
+
     const year = parseNumber(get(row, "Ano"));
     if (year === null || !Number.isInteger(year)) return fail("Ano inválido.");
     if (!allowedYears.includes(year)) return fail(`O ano ${year} não está entre os anos do inventário da empresa.`);
     const activity = parseNumber(get(row, "Dado de atividade"));
     if (activity === null || activity < 0) return fail("Dado de atividade ausente ou negativo.");
-    const isBiomass = ["s", "sim", "x", "true", "1"].includes(strip(String(get(row, "Biomassa (S/N)") ?? "")));
-    const inputUnit = String(get(row, "Unidade do dado") ?? "").trim();
-    const emissionFactorUnit = String(get(row, "Unidade do fator") ?? "").trim();
+
+    const biomassText = strip(String(get(row, "Biomassa (S/N)") ?? ""));
+    const isBiomass = ["s", "sim", "x", "true", "1"].includes(biomassText);
+    if (!isBiomass && !["", "n", "nao", "false", "0"].includes(biomassText)) return fail(`Biomassa "${biomassText}" inválida. Use S ou N.`);
+    if (isBiomass && gas !== "CO2") return fail("Somente o CO₂ biogênico é marcado como biomassa; CH₄ e N₂O entram nos totais (use N).");
+
     const marketRaw = get(row, "Fator de mercado (tCO2/MWh)");
-    const marketFactor = marketRaw === undefined || String(marketRaw).trim() === "" ? null : parseNumber(marketRaw);
+    const hasMarket = marketRaw !== undefined && String(marketRaw).trim() !== "";
+    const marketFactor = hasMarket ? parseNumber(marketRaw) : null;
+    if (hasMarket && marketFactor === null) return fail(`Fator de mercado "${marketRaw}" não é um número.`);
     if (marketFactor !== null && (marketFactor < 0 || scope !== 2 || inputUnit !== "MWh")) return fail("O fator de mercado deve ser não negativo e usado somente com eletricidade do Escopo 2 em MWh.");
     if (marketFactor !== null && emissionFactorUnit.replace("₂", "2").toLowerCase().replace(/\s/g, "") !== "tco2/mwh") return fail("No reporte duplo importado, a Unidade do fator de localização deve ser tCO2/MWh.");
     const marketInstrument = String(get(row, "Instrumento de mercado") ?? "").trim();
     if (marketFactor !== null && !marketInstrument) return fail("Informe o Instrumento de mercado: contrato, fornecedor ou certificado do fator de mercado.");
 
-    const key = [scope, categoryId, strip(source), gas, ef, gwp, strip(inputUnit), isBiomass].join("|");
+    const key = sourceMatchKey({ scope, categoryId, source, gas, isBiomass });
     let src = groups.get(key);
     if (!src) {
       src = {
@@ -129,17 +161,53 @@ export function parseImportRows(
         years: {},
       };
       groups.set(key, src);
+    } else if (!sameBasis(src, { inputUnit, emissionFactorUnit, gwp })) {
+      return fail(`A fonte "${source}" aparece com outra unidade, unidade de fator ou GWP. Use um nome diferente para cada uma.`);
     }
     if (src.years[year]) return fail(`Ano ${year} repetido para a fonte "${source}".`);
+    // O fator fica guardado em cada ano, pois pode mudar de um ano para outro (ex.: SIN).
     src.years[year] = marketFactor === null
-      ? { activityData: activity, emission: emissionTonnes(activity, src) }
+      ? { activityData: activity, emission: emissionTonnes(activity, { ...src, emissionFactor: ef }), ...(direct ? {} : { emissionFactor: ef }) }
       : scope2YearEntry(activity, ef, marketFactor, marketInstrument);
   });
 
-  return { sources: [...groups.values()], errors, rowsRead };
+  const sources = [...groups.values()].map(withReferenceFactor);
+  return { sources, errors, rowsRead };
 }
 
-/** Chave para identificar a mesma fonte já cadastrada (mesmo escopo, categoria, nome e gás). */
-export function sourceMatchKey(s: Pick<EmissionSource, "scope" | "categoryId" | "source" | "gas">): string {
-  return [s.scope, s.categoryId, strip(s.source), s.gas].join("|");
+/** O fator da fonte é o do ano mais recente; se todos os anos usam o mesmo, ele não é repetido por ano. */
+function withReferenceFactor(source: EmissionSource): EmissionSource {
+  const years = Object.keys(source.years).map(Number);
+  const factors = new Set(years.map(year => source.years[year].emissionFactor));
+  const emissionFactor = source.years[Math.max(...years)].emissionFactor ?? source.emissionFactor;
+  if (factors.size > 1 || source.scope === 2) return { ...source, emissionFactor };
+  return {
+    ...source, emissionFactor,
+    years: Object.fromEntries(years.map(year => {
+      const { emissionFactor: _same, ...entry } = source.years[year];
+      return [year, entry];
+    })),
+  };
+}
+
+type Basis = Pick<EmissionSource, "inputUnit" | "emissionFactorUnit" | "gwp">;
+const sameBasis = (a: Basis, b: Basis) =>
+  parseUnit(a.inputUnit) === parseUnit(b.inputUnit) && factorMass(a.emissionFactorUnit) === factorMass(b.emissionFactorUnit) && a.gwp === b.gwp;
+
+/**
+ * Junta os anos importados a uma fonte já cadastrada. Devolve null quando a unidade ou o GWP diferem:
+ * misturar os dois deixaria na mesma fonte anos calculados em bases incompatíveis.
+ */
+export function mergeImportedSource(existing: EmissionSource, imported: EmissionSource): EmissionSource | null {
+  if (!sameBasis(existing, imported)) return null;
+  const years = Object.fromEntries(Object.entries(imported.years).map(([year, entry]) => {
+    const factor = entry.emissionFactor ?? imported.emissionFactor;
+    return [year, factor === existing.emissionFactor && entry.emissionFactor === undefined ? entry : { ...entry, emissionFactor: factor }];
+  }));
+  return { ...existing, years: { ...existing.years, ...years } };
+}
+
+/** Chave para identificar a mesma fonte já cadastrada (mesmo escopo, categoria, nome, gás e natureza biogênica). */
+export function sourceMatchKey(s: Pick<EmissionSource, "scope" | "categoryId" | "source" | "gas" | "isBiomass">): string {
+  return [s.scope, s.categoryId, strip(s.source), s.gas, s.isBiomass ? "bio" : ""].join("|");
 }

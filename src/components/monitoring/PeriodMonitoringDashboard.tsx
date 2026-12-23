@@ -5,7 +5,9 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Calendar, AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import { EmissionSource } from "@/data/ghgData";
-import { MONTH_LABELS, PeriodEntry, MonthlyTarget, periodCount } from "@/hooks/usePeriodMonitoring";
+import { MONTH_LABELS, type PeriodEntry, type MonthlyTarget } from "@/hooks/usePeriodMonitoring";
+import { countedEntries, frequencyType, monthlyTonnes, periodCount } from "@/lib/periodMath";
+import { Label } from "@/components/ui/label";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
 import MoMYoYCharts from "./MoMYoYCharts";
 
@@ -15,34 +17,24 @@ interface Props {
   onYearChange: (y: number) => void;
   sources: EmissionSource[];
   entries: PeriodEntry[];
+  previousEntries: PeriodEntry[];
   targets: MonthlyTarget[];
 }
 
-export default function PeriodMonitoringDashboard({ year, years, onYearChange, sources, entries, targets }: Props) {
+export default function PeriodMonitoringDashboard({ year, years, onYearChange, sources: allSources, entries, previousEntries, targets }: Props) {
   const [scopeFilter, setScopeFilter] = useState<"all" | "1" | "2" | "3">("all");
 
+  // CO₂ biogênico é reportado à parte e não entra no monitoramento de metas.
+  const sources = useMemo(() => allSources.filter(s => !s.isBiomass), [allSources]);
   const filteredSources = useMemo(
     () => scopeFilter === "all" ? sources : sources.filter(s => s.scope === Number(scopeFilter)),
     [sources, scopeFilter]
   );
-  const sourceIds = new Set(filteredSources.map(s => s.id));
-  const filteredEntries = entries.filter(e => sourceIds.has(e.source_id));
-
-  // Per-month aggregates (in tCO2e) — convert quarterly/annual into months proportionally for the chart
-  const monthlyTotals = useMemo(() => {
-    const arr = Array(12).fill(0);
-    filteredEntries.forEach(e => {
-      const t = e.emission_kgco2e / 1000;
-      if (e.period_type === "monthly") arr[e.period_index - 1] += t;
-      else if (e.period_type === "quarterly") {
-        const start = (e.period_index - 1) * 3;
-        for (let i = 0; i < 3; i++) arr[start + i] += t / 3;
-      } else {
-        for (let i = 0; i < 12; i++) arr[i] += t / 12;
-      }
-    });
-    return arr;
-  }, [filteredEntries]);
+  const filteredEntries = useMemo(() => {
+    const ids = new Set(filteredSources.map(s => s.id));
+    return countedEntries(entries, sources).filter(e => ids.has(e.source_id));
+  }, [entries, sources, filteredSources]);
+  const monthlyTotals = useMemo(() => monthlyTonnes(filteredEntries), [filteredEntries]);
 
   const monthlyTargets = useMemo(() => {
     const arr = Array(12).fill(0);
@@ -59,12 +51,9 @@ export default function PeriodMonitoringDashboard({ year, years, onYearChange, s
   }));
 
   // Coverage: % of (source × period) cells filled
-  const totalCells: number = filteredSources.reduce((acc, s) => {
-    const f = (s as any).monitoringFrequency ?? "anual";
-    const type = f === "mensal" ? "monthly" : f === "trimestral" ? "quarterly" : "annual";
-    return acc + periodCount(type as any);
-  }, 0);
-  const filledCells = filteredEntries.length;
+  const filledOf = (s: EmissionSource) => filteredEntries.filter(e => e.source_id === s.id && e.period_type === frequencyType(s)).length;
+  const totalCells = filteredSources.reduce((acc, s) => acc + periodCount(frequencyType(s)), 0);
+  const filledCells = filteredSources.reduce((acc, s) => acc + filledOf(s), 0);
   const coverage = totalCells <= 0 ? 0 : Math.round((filledCells / totalCells) * 100);
 
   const overBudget = chartData.filter(d => d.Meta > 0 && d.Realizado > d.Meta);
@@ -76,18 +65,18 @@ export default function PeriodMonitoringDashboard({ year, years, onYearChange, s
     <div className="space-y-6">
       <div className="flex flex-wrap items-end gap-3">
         <div>
-          <label className="text-xs text-muted-foreground">Ano</label>
+          <Label htmlFor="monitoring-year" className="text-xs text-muted-foreground">Ano</Label>
           <Select value={String(year)} onValueChange={v => onYearChange(Number(v))}>
-            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="monitoring-year" className="w-32"><SelectValue /></SelectTrigger>
             <SelectContent>
               {years.map(y => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
         <div>
-          <label className="text-xs text-muted-foreground">Escopo</label>
-          <Select value={scopeFilter} onValueChange={v => setScopeFilter(v as any)}>
-            <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+          <Label htmlFor="monitoring-scope" className="text-xs text-muted-foreground">Escopo</Label>
+          <Select value={scopeFilter} onValueChange={v => setScopeFilter(v as typeof scopeFilter)}>
+            <SelectTrigger id="monitoring-scope" className="w-36"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos</SelectItem>
               <SelectItem value="1">Escopo 1</SelectItem>
@@ -126,7 +115,7 @@ export default function PeriodMonitoringDashboard({ year, years, onYearChange, s
           <CardContent>
             <div className="text-2xl font-display font-bold">{overBudget.length}</div>
             <p className="text-xs text-muted-foreground mt-1">
-              {overBudget.length > 0 ? overBudget.map(o => o.month).join(", ") : "dentro do orçamento"}
+              {overBudget.length > 0 ? overBudget.map(o => o.month).join(", ") : monthlyTargets.some(t => t > 0) ? "dentro do orçamento" : "sem metas cadastradas"}
             </p>
           </CardContent>
         </Card>
@@ -142,7 +131,7 @@ export default function PeriodMonitoringDashboard({ year, years, onYearChange, s
               <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
               <XAxis dataKey="month" tick={{ fontSize: 12 }} />
               <YAxis tick={{ fontSize: 12 }} />
-              <Tooltip />
+              <Tooltip formatter={(value: number) => `${value.toLocaleString("pt-BR")} tCO₂e`} />
               <Legend />
               <Bar dataKey="Realizado" fill="hsl(var(--primary))" />
               <Bar dataKey="Meta" fill="hsl(var(--muted-foreground))" opacity={0.4} />
@@ -160,17 +149,15 @@ export default function PeriodMonitoringDashboard({ year, years, onYearChange, s
             <p className="text-sm text-muted-foreground">Nenhuma fonte cadastrada para este escopo.</p>
           )}
           {filteredSources.map(s => {
-            const f = (s as any).monitoringFrequency ?? "anual";
-            const type = f === "mensal" ? "monthly" : f === "trimestral" ? "quarterly" : "annual";
-            const expected: number = periodCount(type as any);
-            const filled = filteredEntries.filter(e => e.source_id === s.id).length;
-            const pct = expected <= 0 ? 0 : Math.round((filled / expected) * 100);
+            const expected = periodCount(frequencyType(s));
+            const filled = filledOf(s);
+            const pct = Math.round((filled / expected) * 100);
             return (
               <div key={s.id} className="flex items-center gap-3 text-sm border-b border-border pb-2 last:border-0">
                 <Badge variant="outline" className="shrink-0">E{s.scope}</Badge>
                 <div className="min-w-0 flex-1">
                   <div className="font-medium truncate">{s.source}</div>
-                  <div className="text-xs text-muted-foreground">{f} · {filled}/{expected}</div>
+                  <div className="text-xs text-muted-foreground">{s.monitoringFrequency ?? "anual"} · {filled}/{expected}</div>
                 </div>
                 <Progress value={pct} className="w-24" />
                 <span className="text-xs w-10 text-right">{pct}%</span>
@@ -180,7 +167,7 @@ export default function PeriodMonitoringDashboard({ year, years, onYearChange, s
         </CardContent>
       </Card>
 
-      <MoMYoYCharts year={year} sources={sources} entries={entries} />
+      <MoMYoYCharts year={year} sources={sources} entries={entries} previousEntries={previousEntries} />
     </div>
   );
 }

@@ -11,8 +11,11 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 import { Database, Plus, Pencil, Power } from "lucide-react";
+import { referencePayload } from "@/lib/referencePayload";
 import { useReferenceData } from "@/hooks/useReferenceData";
 
+type Value = string | number | boolean | null;
+type Row = Record<string, Value>;
 type TableName = "ref_emission_factors" | "ref_grid_factors" | "ref_gwp_values" | "ref_methodology_sources";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -22,20 +25,19 @@ const CATEGORY_LABELS: Record<string, string> = {
   biomass: "Biomassa",
 };
 
-const num = (v: unknown) => Number(v ?? 0);
 const fmt = (n: number, d = 6) =>
   Number(n).toLocaleString("pt-BR", { maximumFractionDigits: d });
 
 export default function ReferenceDataManager() {
   const ref = useReferenceData();
-  const [editing, setEditing] = useState<{ table: TableName; row: Record<string, any> } | null>(null);
+  const [editing, setEditing] = useState<{ table: TableName; row: Row } | null>(null);
   const [saving, setSaving] = useState(false);
 
   const openNew = (table: TableName) => {
-    const blanks: Record<TableName, Record<string, any>> = {
-      ref_emission_factors: { key: "", name: "", category: "fossil_liquid", unit: "L", density: "", co2_ef: 0, ch4_ef: 0, n2o_ef: 0, co2_biogenic: "", source: "", version: "", notes: "" },
-      ref_grid_factors: { year: new Date().getFullYear(), factor_tco2_mwh: 0, source: "MCTI", notes: "" },
-      ref_gwp_values: { gas: "", gwp: 1, reference_set: "AR5", notes: "" },
+    const blanks: Record<TableName, Row> = {
+      ref_emission_factors: { key: "", name: "", category: "fossil_liquid", unit: "L", density: "", co2_ef: "", ch4_ef: "", n2o_ef: "", co2_biogenic: "", source: "", version: "", notes: "" },
+      ref_grid_factors: { year: new Date().getFullYear(), factor_tco2_mwh: "", source: "MCTI", notes: "" },
+      ref_gwp_values: { gas: "", gwp: "", reference_set: "AR5", notes: "" },
       ref_methodology_sources: { name: "", publisher: "", version: "", url: "", notes: "" },
     };
     setEditing({ table, row: blanks[table] });
@@ -43,52 +45,43 @@ export default function ReferenceDataManager() {
 
   const save = async () => {
     if (!editing) return;
-    setSaving(true);
     const { table, row } = editing;
-    const payload: Record<string, any> = { ...row };
-    delete payload.created_at;
-    delete payload.updated_at;
-    // normaliza vazios de campos numéricos opcionais
-    ["density", "co2_biogenic", "published_at"].forEach(k => {
-      if (payload[k] === "" || payload[k] === undefined) payload[k] = null;
-    });
-    ["co2_ef", "ch4_ef", "n2o_ef", "density", "co2_biogenic", "factor_tco2_mwh", "gwp", "year"].forEach(k => {
-      if (payload[k] !== null && payload[k] !== undefined && k in payload) payload[k] = Number(payload[k]);
-    });
-
-    const id = payload.id;
-    delete payload.id;
-    const q = id
-      ? (supabase as any).from(table).update(payload).eq("id", id)
-      : (supabase as any).from(table).insert(payload);
-    const { error } = await q;
-    setSaving(false);
-    if (error) {
-      toast({ title: "Não foi possível salvar", description: error.message, variant: "destructive" });
+    const { payload, error: problem } = referencePayload(table, row);
+    if (problem) {
+      toast({ title: "Confira o registro", description: problem, variant: "destructive" });
       return;
     }
-    toast({ title: id ? "Registro atualizado" : "Registro criado" });
+    setSaving(true);
+    const { data, error } = row.id
+      ? await supabase.from(table).update(payload as never).eq("id", String(row.id)).select("id")
+      : await supabase.from(table).insert(payload as never).select("id");
+    setSaving(false);
+    if (error || !data.length) {
+      toast({ title: "Não foi possível salvar", description: error?.code === "23505" ? "Já existe um registro com esta chave, ano ou gás." : "Confira sua permissão e tente novamente.", variant: "destructive" });
+      return;
+    }
+    toast({ title: row.id ? "Registro atualizado" : "Registro criado" });
     setEditing(null);
     ref.reload();
   };
 
   const toggleActive = async (table: TableName, row: { id: string; is_active: boolean }) => {
-    const { error } = await (supabase as any).from(table).update({ is_active: !row.is_active }).eq("id", row.id);
-    if (error) {
-      toast({ title: "Não foi possível alterar a situação", description: error.message, variant: "destructive" });
+    const { data, error } = await supabase.from(table).update({ is_active: !row.is_active } as never).eq("id", row.id).select("id");
+    if (error || !data.length) {
+      toast({ title: "Não foi possível alterar a situação", description: "Confira sua permissão e tente novamente.", variant: "destructive" });
       return;
     }
     toast({ title: row.is_active ? "Registro desativado" : "Registro reativado" });
     ref.reload();
   };
 
-  const StatusCell = ({ table, row }: { table: TableName; row: any }) => (
+  const StatusCell = ({ table, row }: { table: TableName; row: { id: string; is_active: boolean } }) => (
     <TableCell>
       <div className="flex items-center gap-1">
         <Badge variant={row.is_active ? "secondary" : "outline"} className="text-[10px]">
           {row.is_active ? "Ativo" : "Inativo"}
         </Badge>
-        <Button size="icon" variant="ghost" className="h-7 w-7" title="Editar" onClick={() => setEditing({ table, row: { ...row } })}>
+        <Button size="icon" variant="ghost" className="h-7 w-7" title="Editar" aria-label="Editar" onClick={() => setEditing({ table, row: { ...row } as Row })}>
           <Pencil className="h-3.5 w-3.5" />
         </Button>
         <Button size="icon" variant="ghost" className="h-7 w-7" title={row.is_active ? "Desativar" : "Reativar"} onClick={() => toggleActive(table, row)}>
@@ -100,11 +93,12 @@ export default function ReferenceDataManager() {
 
   const field = (key: string, label: string, type: "text" | "number" = "text") => (
     <div className="space-y-1.5" key={key}>
-      <Label className="text-xs">{label}</Label>
+      <Label htmlFor={`ref-${key}`} className="text-xs">{label}</Label>
       <Input
+        id={`ref-${key}`}
         type={type}
         step="any"
-        value={editing?.row[key] ?? ""}
+        value={String(editing?.row[key] ?? "")}
         onChange={e => setEditing(p => p && ({ ...p, row: { ...p.row, [key]: e.target.value } }))}
       />
     </div>
@@ -286,7 +280,7 @@ export default function ReferenceDataManager() {
               <div className="space-y-1.5">
                 <Label className="text-xs">Categoria</Label>
                 <Select
-                  value={editing.row.category}
+                  value={String(editing.row.category ?? "")}
                   onValueChange={v => setEditing(p => p && ({ ...p, row: { ...p.row, category: v } }))}
                 >
                   <SelectTrigger><SelectValue /></SelectTrigger>

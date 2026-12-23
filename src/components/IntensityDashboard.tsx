@@ -1,6 +1,9 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmissionSource, getScopeTotal, getTotalEmissions, YEARS as DEFAULT_YEARS, getVariation } from "@/data/ghgData";
-import { ProductionRecord } from "@/hooks/useProductionData";
+import { EmissionSource, getScopeTotal, getTotalEmissions, YEARS as DEFAULT_YEARS } from "@/data/ghgData";
+import { hasYearData } from "@/lib/inventoryYears";
+import { percentChange } from "@/lib/periodMath";
+import { productionTonnes } from "@/lib/targetProgress";
+import type { ProductionRecord } from "@/hooks/useProductionData";
 import { TrendingDown, TrendingUp, Minus, Activity, BarChart3 } from "lucide-react";
 import { scope2YearTotals } from "@/lib/scope2";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from "recharts";
@@ -15,6 +18,8 @@ function fmt(n: number) {
   return n.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
 }
 
+const fmtPct = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+
 function getIntensity(emission: number | null, volume: number): number | null {
   if (emission === null || !volume || volume === 0) return null;
   return emission / volume;
@@ -28,7 +33,7 @@ function TrendIcon({ variation }: { variation: number }) {
 
 export default function IntensityDashboard({ sources, production, years }: Props) {
   const YEARS = years && years.length > 0 ? [...years].sort((a, b) => a - b) : DEFAULT_YEARS;
-  const productionByYear = Object.fromEntries(production.map(p => [p.year, p.volume]));
+  const productionByYear = Object.fromEntries(YEARS.map(year => [year, productionTonnes(production, year) ?? 0]));
   const hasProduction = YEARS.some(yr => productionByYear[yr] && productionByYear[yr] > 0);
 
   if (!hasProduction) {
@@ -44,8 +49,11 @@ export default function IntensityDashboard({ sources, production, years }: Props
     );
   }
 
-  const latestYear = YEARS[YEARS.length - 1];
-  const prevYear = YEARS.length > 1 ? YEARS[YEARS.length - 2] : latestYear;
+  // Os cartões usam o último ano que tem inventário e produção; um ano em aberto não vira queda de 100%.
+  const complete = YEARS.filter(year => hasYearData(sources, year) && productionByYear[year] > 0);
+  const latestYear = complete[complete.length - 1] ?? YEARS[YEARS.length - 1];
+  const prevYear = complete.length > 1 ? complete[complete.length - 2] : null;
+  const previous = (total: (year: number) => number) => prevYear === null ? null : total(prevYear);
 
   // Compute intensity per scope and total
   const scopes = [1, 2, 3] as const;
@@ -53,15 +61,16 @@ export default function IntensityDashboard({ sources, production, years }: Props
 
   const intensityData = YEARS.map(yr => {
     const vol = productionByYear[yr] || 0;
-    const total = getTotalEmissions(sources, yr);
-    const entry: Record<string, any> = {
+    const filled = hasYearData(sources, yr);
+    const total = filled ? getTotalEmissions(sources, yr) : null;
+    const entry: Record<string, string | number | null> = {
       year: String(yr),
-      "Produção (t)": vol,
+      "Produção (t)": vol || null,
       "Emissão Total — localização (tCO₂e)": total,
       "Intensidade Total": getIntensity(total, vol),
     };
     scopes.forEach(s => {
-      entry[`Intensidade E${s}`] = getIntensity(getScopeTotal(sources, s, yr), vol);
+      entry[`Intensidade E${s}`] = getIntensity(filled ? getScopeTotal(sources, s, yr) : null, vol);
     });
     entry["Intensidade E2 (mercado)"] = getIntensity(scope2YearTotals(sources, yr).marketBased, vol);
     return entry;
@@ -69,11 +78,11 @@ export default function IntensityDashboard({ sources, production, years }: Props
 
   // Cards for latest year
   const cards = [
-    { label: "Total (localização)", emission: getTotalEmissions(sources, latestYear), prevEmission: getTotalEmissions(sources, prevYear) },
+    { label: "Total (localização)", emission: getTotalEmissions(sources, latestYear), prevEmission: previous(year => getTotalEmissions(sources, year)) },
     ...scopes.map(s => ({
       label: scopeLabels[s],
       emission: getScopeTotal(sources, s, latestYear),
-      prevEmission: getScopeTotal(sources, s, prevYear),
+      prevEmission: previous(year => getScopeTotal(sources, s, year)),
     })),
   ];
 
@@ -83,18 +92,18 @@ export default function IntensityDashboard({ sources, production, years }: Props
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map(card => {
           const latestVol = productionByYear[latestYear] || 0;
-          const prevVol = productionByYear[prevYear] || 0;
+          const prevVol = prevYear === null ? 0 : productionByYear[prevYear];
           const intensityNow = getIntensity(card.emission, latestVol);
           const intensityPrev = getIntensity(card.prevEmission, prevVol);
 
-          const absVariation = getVariation(card.emission, card.prevEmission);
-          const intVariation = intensityNow !== null && intensityPrev !== null && intensityPrev > 0
-            ? getVariation(intensityNow, intensityPrev) : null;
+          const absVariation = card.prevEmission === null ? null : percentChange(card.emission, card.prevEmission);
+          const intVariation = intensityNow !== null && intensityPrev !== null
+            ? percentChange(intensityNow, intensityPrev) : null;
 
           return (
             <Card key={card.label} className="animate-fade-in">
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">{card.label}</CardTitle>
+                <CardTitle className="text-sm font-medium text-muted-foreground">{card.label} · {latestYear}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
                 <div className="text-2xl font-bold font-display">
@@ -106,13 +115,13 @@ export default function IntensityDashboard({ sources, production, years }: Props
                     <>
                       <TrendIcon variation={intVariation} />
                       <span className={intVariation < -1 ? "text-primary" : intVariation > 1 ? "text-destructive" : "text-muted-foreground"}>
-                        {intVariation > 0 ? "+" : ""}{intVariation.toFixed(1)}% intensidade
+                        {intVariation > 0 ? "+" : ""}{fmtPct(intVariation)}% vs. {prevYear}
                       </span>
                     </>
                   )}
                 </div>
                 <div className="text-xs text-muted-foreground border-t pt-2 space-y-0.5">
-                  <div>Absoluto: {fmt(card.emission)} tCO₂e ({absVariation > 0 ? "+" : ""}{absVariation.toFixed(1)}%)</div>
+                  <div>Absoluto: {fmt(card.emission)} tCO₂e {absVariation !== null && `(${absVariation > 0 ? "+" : ""}${fmtPct(absVariation)}%)`}</div>
                   <div>Produção: {latestVol.toLocaleString("pt-BR")} t</div>
                 </div>
               </CardContent>

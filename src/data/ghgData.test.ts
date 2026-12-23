@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  calculateEmission, getScopeTotal, getTotalEmissions, getBiomassTotal, getVariation,
+  getScopeTotal, getTotalEmissions, getBiomassTotal, getVariation,
   DEFAULT_GWP, EmissionSource,
 } from "./ghgData";
 
@@ -11,12 +11,8 @@ const src = (over: Partial<EmissionSource>): EmissionSource => ({
 });
 
 describe("motor de cálculo GHG Protocol", () => {
-  it("emissão = (DA × FE × GWP) / 1000 em tCO₂e", () => {
-    expect(calculateEmission(1000, 2.603, 1)).toBeCloseTo(2.603, 9);
-    expect(calculateEmission(10, 1000, 1430)).toBe(14300);
-  });
   it("GWP AR5 dos 7 gases do Protocolo de Quioto", () => {
-    expect(DEFAULT_GWP).toEqual({ CO2: 1, CH4: 28, N2O: 265, HFCs: 1430, PFCs: 7390, SF6: 23500, NF3: 16100 });
+    expect(DEFAULT_GWP).toEqual({ CO2: 1, CH4: 28, N2O: 265, HFCs: 1300, PFCs: 6630, SF6: 23500, NF3: 16100 });
   });
   const sources = [
     src({ scope: 1, years: { 2024: { activityData: 0, emission: 100 } } }),

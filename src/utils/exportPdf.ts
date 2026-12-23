@@ -2,11 +2,17 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import {
   EmissionSource, ReductionAction, ReductionTarget, CompanyInfo,
-  getScopeTotal, getTotalEmissions, getBiomassTotal, getVariation,
+  getScopeTotal, getTotalEmissions, getBiomassTotal,
   getCategoryLabel, SCOPE1_CATEGORIES, SCOPE2_CATEGORIES, SCOPE3_CATEGORIES,
   CONSOLIDATION_LABELS, YEARS, SCOPE_LABELS,
 } from "@/data/ghgData";
 import { fitInBox, loadOrgLogo } from "@/lib/orgLogo";
+import { chunk, niceMax } from "@/lib/chartScale";
+import { formatDateOnly, isExpiredOn, todayIso } from "@/lib/dates";
+import { hasYearFactors } from "@/lib/emissionMath";
+import { hasYearData, latestYearWithData } from "@/lib/inventoryYears";
+import { percentChange } from "@/lib/periodMath";
+import { productionTonnes, targetProgress } from "@/lib/targetProgress";
 import { inventoryTotalByScope2Method, scope2SourceYear, scope2YearTotals } from "@/lib/scope2";
 
 interface ProductionRecord {
@@ -32,14 +38,23 @@ interface ExportData {
   certificates?: CertificateRecord[];
 }
 
-const GREEN = [22, 101, 52] as const;   // primary brand
-const DARK = [30, 30, 30] as const;
-const GRAY = [120, 120, 120] as const;
-const SCOPE_COLORS: Record<number, [number, number, number]> = {
+type Rgb = [number, number, number];
+const GREEN: Rgb = [22, 101, 52];   // primary brand
+const DARK: Rgb = [30, 30, 30];
+const GRAY: Rgb = [120, 120, 120];
+const SCOPE_COLORS: Record<number, Rgb> = {
   1: [220, 38, 38],   // red
   2: [37, 99, 235],   // blue
   3: [234, 179, 8],   // amber
 };
+
+/** A fonte padrão do PDF não tem subscritos nem setas; sem a troca eles saem como símbolos quebrados. */
+const plain = (text: string) => text.replace(/[₀-₉]/g, digit => String(digit.charCodeAt(0) - 0x2080)).replace(/→/g, "->").replace(/≥/g, ">=").replace(/≤/g, "<=");
+
+/** Posição logo abaixo da última tabela. */
+const tableEnd = (doc: jsPDF) => (doc as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+const pct = (value: number) => `${value > 0 ? "+" : ""}${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+const fine = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
 
 function fmt(n: number) {
   return n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
@@ -167,11 +182,11 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFontSize(12);
   doc.setFont("times", "italic");
   doc.setTextColor(...DARK);
-  doc.text("Elaborado em conformidade com o", pageWidth / 2, 122, { align: "center" });
+  doc.text("Elaborado com base no", pageWidth / 2, 122, { align: "center" });
   doc.setFont("times", "bold");
   doc.text("GHG Protocol Corporate Standard (WRI / WBCSD)", pageWidth / 2, 130, { align: "center" });
   doc.setFont("times", "italic");
-  doc.text("e com o Programa Brasileiro GHG Protocol (PBGHGP / FGV)", pageWidth / 2, 138, { align: "center" });
+  doc.text("e no Programa Brasileiro GHG Protocol (PBGHGP / FGV)", pageWidth / 2, 138, { align: "center" });
 
   // Organization block
   doc.setFontSize(11);
@@ -181,7 +196,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFontSize(16);
   doc.setFont("times", "bold");
   doc.setTextColor(...DARK);
-  doc.text(companyInfo.name || "(Organização não informada)", pageWidth / 2, 175, { align: "center" });
+  doc.text(doc.splitTextToSize(companyInfo.name || "(Organização não informada)", 160).slice(0, 1), pageWidth / 2, 175, { align: "center" });
   if (companyInfo.cnpj) {
     doc.setFontSize(10);
     doc.setFont("times", "normal");
@@ -190,11 +205,12 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   }
 
   // Period
-  const _years = companyInfo.inventoryYears.length ? companyInfo.inventoryYears : [...YEARS];
+  const years = [...(companyInfo.inventoryYears.length ? companyInfo.inventoryYears : YEARS)].sort((a, b) => a - b);
+  const filledYears = years.filter(year => hasYearData(sources, year));
   doc.setFontSize(11);
   doc.setFont("times", "italic");
   doc.setTextColor(...DARK);
-  doc.text(`Período de Referência: ${_years[0]} a ${_years[_years.length - 1]}`, pageWidth / 2, 200, { align: "center" });
+  doc.text(years.length > 1 ? `Período de Referência: ${years[0]} a ${years[years.length - 1]}` : `Período de Referência: ${years[0]}`, pageWidth / 2, 200, { align: "center" });
   doc.text(`Ano-base: ${companyInfo.baseYear}`, pageWidth / 2, 208, { align: "center" });
 
   // Footer block on cover
@@ -211,7 +227,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFont("times", "italic");
   doc.setTextColor(...GRAY);
   doc.setFontSize(8);
-  doc.text("Versão 1.0 – Documento gerado eletronicamente", pageWidth / 2, 269, { align: "center" });
+  doc.text("Documento gerado eletronicamente", pageWidth / 2, 269, { align: "center" });
 
   // ===== PAGE 2: ORGANIZATIONAL DETAILS =====
   doc.addPage();
@@ -233,12 +249,12 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     ["Setor", companyInfo.sector || "(não informado)"],
     ["Abordagem de Consolidação", CONSOLIDATION_LABELS[companyInfo.consolidationApproach]],
     ["Ano-base", String(companyInfo.baseYear)],
-    ["Anos do Inventário", (companyInfo.inventoryYears.length ? companyInfo.inventoryYears.join(", ") : YEARS.join(", "))],
+    ["Anos do Inventário", years.join(", ")],
     ["Responsável", companyInfo.responsiblePerson || "(não informado)"],
     ["E-mail", companyInfo.responsibleEmail || "(não informado)"],
     ["Data de Emissão", new Date().toLocaleDateString("pt-BR")],
     ["Protocolo de Referência", "GHG Protocol Corporate Standard (WRI/WBCSD)"],
-    ["Ferramenta de Cálculo", "Programa Brasileiro GHG Protocol (PBGHGP) – FGV"],
+    ["Referência Metodológica", "Programa Brasileiro GHG Protocol (PBGHGP) – FGV"],
     ["GWP Utilizado", "AR5 (IPCC Fifth Assessment Report)"],
   ];
 
@@ -248,8 +264,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     theme: "plain",
     styles: { fontSize: 9, cellPadding: 2 },
     columnStyles: {
-      0: { fontStyle: "bold", cellWidth: 55, textColor: GRAY as any },
-      1: { cellWidth: 120 },
+      0: { fontStyle: "bold", cellWidth: 55, textColor: GRAY },
     },
     margin: { left: 14 },
   });
@@ -266,30 +281,23 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.line(14, y + 2, 196, y + 2);
   y += 12;
 
-  const years = companyInfo.inventoryYears.length ? companyInfo.inventoryYears : [...YEARS];
-  const latestYear = years[years.length - 1];
+  // Um ano aberto sem lançamentos não vira referência: apareceria como queda de 100%.
+  const latestYear = latestYearWithData(sources, years) ?? years[years.length - 1];
+  const previousYear = filledYears.filter(year => year < latestYear).pop() ?? null;
   const latestScope2 = scope2YearTotals(sources, latestYear);
-  const _prevYear = years.length > 1 ? years[years.length - 2] : latestYear;
 
   // Production data for intensity calculations (needed early for EcoVadis section)
-  const productionByYear = Object.fromEntries(production.map(p => [p.year, p.volume]));
-  const hasProduction = years.some(yr => productionByYear[yr] && productionByYear[yr] > 0);
+  const productionByYear: Record<number, number | null> = Object.fromEntries(years.map(year => [year, productionTonnes(production, year)]));
+  const hasProduction = years.some(yr => productionByYear[yr] !== null);
+  const change = (getter: (year: number) => number | null): string => {
+    const current = getter(latestYear), previous = previousYear === null ? null : getter(previousYear);
+    const value = current === null || previous === null ? null : percentChange(current, previous);
+    return value === null ? "-" : pct(value);
+  };
 
   // Summary table: localização e mercado são reportes alternativos, nunca parcelas de um mesmo total.
-  const summaryHead = [["Escopo", ...years.map(String), "Variação (%)"]];
-  const summaryBody: (string | number)[][] = [];
-  const addSummaryRow = (label: string, getter: (year: number) => number | null) => {
-    const row: (string | number)[] = [label];
-    let lastVal: number | null = null, prevVal: number | null = null;
-    years.forEach((year, index) => {
-      const value = getter(year);
-      row.push(value === null ? "Não informado" : fmt(value));
-      if (index === years.length - 1) lastVal = value;
-      if (index === years.length - 2) prevVal = value;
-    });
-    row.push(lastVal !== null && prevVal ? `${getVariation(lastVal, prevVal).toFixed(1)}%` : "-");
-    summaryBody.push(row);
-  };
+  const summaryRows: { label: string; getter: (year: number) => number | null }[] = [];
+  const addSummaryRow = (label: string, getter: (year: number) => number | null) => { summaryRows.push({ label, getter }); };
   addSummaryRow("Escopo 1", year => getScopeTotal(sources, 1, year));
   addSummaryRow("Escopo 2 - localização", year => getScopeTotal(sources, 2, year));
   addSummaryRow("Escopo 2 - mercado", year => scope2YearTotals(sources, year).marketBased);
@@ -298,34 +306,44 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   addSummaryRow("TOTAL - mercado", year => inventoryTotalByScope2Method(sources, year, "market"));
   addSummaryRow("CO2 Biogênico (separado)", year => getBiomassTotal(sources, year));
 
-  autoTable(doc, {
-    startY: y,
-    head: summaryHead,
-    body: summaryBody,
-    theme: "grid",
-    styles: { fontSize: 8, cellPadding: 2, halign: "center" },
-    headStyles: { fillColor: GREEN as any, textColor: [255, 255, 255] },
-    columnStyles: { 0: { halign: "left", fontStyle: "bold" } },
-    margin: { left: 14, right: 14 },
-    didParseCell: (data) => {
-      // Bold total row
-      if ([summaryBody.length - 3, summaryBody.length - 2].includes(data.row.index) && data.section === "body") {
-        data.cell.styles.fontStyle = "bold";
-        data.cell.styles.fillColor = [240, 240, 240];
-      }
-      // Italic biomass
-      if (data.row.index === summaryBody.length - 1 && data.section === "body") {
-        data.cell.styles.fontStyle = "italic";
-        data.cell.styles.textColor = GRAY as any;
-      }
-    },
+  const yearGroups = chunk(years, 8);
+  yearGroups.forEach((group, index) => {
+    const isLast = index === yearGroups.length - 1;
+    const variationHead = previousYear === null ? "Variação" : `${previousYear} a ${latestYear}`;
+    autoTable(doc, {
+      startY: y,
+      head: [["Escopo", ...group.map(String), ...(isLast ? [variationHead] : [])]],
+      body: summaryRows.map(({ label, getter }) => [label, ...group.map(year => {
+        if (!hasYearData(sources, year)) return "-";
+        const value = getter(year);
+        return value === null ? "Não informado" : fmt(value);
+      }), ...(isLast ? [change(getter)] : [])]),
+      theme: "grid",
+      styles: { fontSize: 8, cellPadding: 2, halign: "center" },
+      headStyles: { fillColor: GREEN, textColor: [255, 255, 255] },
+      columnStyles: { 0: { halign: "left", fontStyle: "bold" } },
+      margin: { left: 14, right: 14 },
+      didParseCell: (data) => {
+        // Bold total row
+        if ([summaryRows.length - 3, summaryRows.length - 2].includes(data.row.index) && data.section === "body") {
+          data.cell.styles.fontStyle = "bold";
+          data.cell.styles.fillColor = [240, 240, 240];
+        }
+        // Italic biomass
+        if (data.row.index === summaryRows.length - 1 && data.section === "body") {
+          data.cell.styles.fontStyle = "italic";
+          data.cell.styles.textColor = GRAY;
+        }
+      },
+    });
+    y = tableEnd(doc) + 6;
   });
 
-  y = (doc as any).lastAutoTable.finalY + 8;
+  y += 2;
   doc.setFontSize(7);
   doc.setTextColor(...GRAY);
   doc.setFont("times", "italic");
-  doc.text("Valores em tCO2e (toneladas de CO2 equivalente). CO2 biogenico reportado separadamente conforme GHG Protocol.", 14, y);
+  doc.text("Valores em tCO2e (toneladas de CO2 equivalente). \"-\" indica ano sem lançamentos. CO2 biogênico reportado separadamente.", 14, y);
 
   // ===== REPORTE DUPLO DO ESCOPO 2 =====
   doc.addPage();
@@ -335,7 +353,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   autoTable(doc, {
     startY: y,
     head: [["Ano", "Escopo 2 localização", "Escopo 2 mercado", "Total localização", "Total mercado", "Cobertura de mercado"]],
-    body: years.map(year => {
+    body: (filledYears.length ? filledYears : years).map(year => {
       const dual = scope2YearTotals(sources, year);
       const totalMarket = inventoryTotalByScope2Method(sources, year, "market");
       return [String(year), `${fmt(dual.locationBased)} tCO2e`, dual.marketBased === null ? "Não informado" : `${fmt(dual.marketBased)} tCO2e`,
@@ -343,39 +361,39 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
         `${dual.sourcesWithActivity - dual.missingMarketSources}/${dual.sourcesWithActivity} fontes`];
     }),
     theme: "grid", styles: { fontSize: 7, cellPadding: 2, halign: "center", overflow: "linebreak" },
-    headStyles: { fillColor: SCOPE_COLORS[2] as any, textColor: [255, 255, 255] }, margin: { left: 14, right: 14 },
+    headStyles: { fillColor: SCOPE_COLORS[2], textColor: [255, 255, 255] }, margin: { left: 14, right: 14 },
   });
-  y = (doc as any).lastAutoTable.finalY + 8;
+  y = tableEnd(doc) + 8;
   y = drawSubheader(doc, "Rastreabilidade por fonte e ano", y);
   const scope2Rows = sources.filter(source => source.scope === 2 && !source.isBiomass).flatMap(source => years.filter(year => source.years[year]).map(year => {
     const result = scope2SourceYear(source, year);
-    return [source.source, String(year), fmt(result.activityData), String(result.locationEmissionFactor), fmt(result.locationEmission),
-      result.marketEmissionFactor === null ? "N/I" : String(result.marketEmissionFactor), result.marketEmission === null ? "Não informado" : fmt(result.marketEmission), result.marketInstrument ?? "Não informado"];
+    return [source.source, String(year), `${fmt(result.activityData)} ${source.inputUnit}`, fine(result.locationEmissionFactor), fmt(result.locationEmission),
+      result.marketEmissionFactor === null ? "N/I" : fine(result.marketEmissionFactor), result.marketEmission === null ? "Não informado" : fmt(result.marketEmission), result.marketInstrument ?? "Não informado"];
   }));
   autoTable(doc, {
     startY: y,
-    head: [["Fonte", "Ano", "MWh", "FE loc.", "Localização (tCO2e)", "FE merc.", "Mercado (tCO2e)", "Instrumento"]],
+    head: [["Fonte", "Ano", "Consumo", "FE loc.", "Localização (tCO2e)", "FE merc.", "Mercado (tCO2e)", "Instrumento"]],
     body: scope2Rows.length ? scope2Rows : [["Nenhuma fonte de Escopo 2 cadastrada", "", "", "", "", "", "", ""]],
     theme: "striped", styles: { fontSize: 6.5, cellPadding: 1.5, overflow: "linebreak" },
-    headStyles: { fillColor: SCOPE_COLORS[2] as any, textColor: [255, 255, 255] }, margin: { left: 14, right: 14 },
+    headStyles: { fillColor: SCOPE_COLORS[2], textColor: [255, 255, 255] }, margin: { left: 14, right: 14 },
   });
 
   // ===== ECOVADIS COMPLIANCE PAGE =====
   doc.addPage();
   y = 20;
-  y = addHeader(doc, "Declaração de Conformidade EcoVadis", y);
+  y = addHeader(doc, "Evidências para a Avaliação EcoVadis", y);
 
   // Lead paragraph
   y = drawParagraph(
     doc,
-    "Evidencia de Sustentabilidade para Avaliação EcoVadis",
+    "Indicadores de carbono e clima da organização",
     y,
     { fontSize: 11, font: "bold", color: GREEN, lineHeight: 5.2 }
   );
   y += 1;
   y = drawParagraph(
     doc,
-    "Este documento apresenta o inventário de emissões de Gases de Efeito Estufa (GEE) da organização, elaborado conforme as exigencias da avaliação de sustentabilidade EcoVadis, especificamente para os critérios ambientais relacionados ao carbono e clima.",
+    "Este documento apresenta o inventário de emissões de Gases de Efeito Estufa (GEE) da organização, reunindo informações que podem apoiar as respostas ao questionário da EcoVadis sobre carbono e clima. A EcoVadis é a única responsável por seus critérios, avaliação e nota; este documento não é emitido nem validado por ela.",
     y
   );
   y += 3;
@@ -385,12 +403,12 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   y = drawBullet(doc, "Protocolo: GHG Protocol Corporate Standard (WRI/WBCSD)", y);
   y = drawBullet(doc, "Programa Nacional: Programa Brasileiro GHG Protocol (PBGHGP) – FGV", y);
   y = drawBullet(doc, "GWP Utilizado: AR5 (IPCC Fifth Assessment Report, 2014)", y);
-  y = drawBullet(doc, "Gases Incluidos: CO2, CH4, N2O, HFCs, PFCs, SF6, NF3 (Protocolo de Quioto)", y);
+  y = drawBullet(doc, "Gases considerados: CO2, CH4, N2O, HFCs, PFCs, SF6 e NF3", y);
   y = drawBullet(doc, `Abordagem de Consolidação: ${CONSOLIDATION_LABELS[companyInfo.consolidationApproach]}`, y);
   y += 3;
 
   // Scope coverage block
-  y = drawSubheader(doc, "Cobertura Completa dos Escopos", y);
+  y = drawSubheader(doc, `Emissões por Escopo (${latestYear})`, y);
   y = drawBullet(
     doc,
     `Escopo 1 - Emissões Diretas: ${fmt(getScopeTotal(sources, 1, latestYear))} tCO2e`,
@@ -432,8 +450,8 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   y = drawSubheader(doc, "Indicadores de Intensidade (Desempenho Real)", y);
 
   if (hasProduction) {
-    const vol = productionByYear[latestYear] || 0;
-    if (vol > 0) {
+    const vol = productionByYear[latestYear];
+    if (vol) {
       const totalInt = getTotalEmissions(sources, latestYear) / vol;
       const s1Int = getScopeTotal(sources, 1, latestYear) / vol;
       const s2Int = getScopeTotal(sources, 2, latestYear) / vol;
@@ -442,11 +460,11 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       y = drawBullet(doc, `Produção ${latestYear}: ${fmt(vol)} t`, y);
       y = drawBullet(
         doc,
-        `Intensidade Total: ${totalInt.toFixed(4)} tCO2e/t produzida`,
+        `Intensidade Total: ${fine(totalInt)} tCO2e/t produzida`,
         y,
         {
           secondary:
-            `Escopo 1: ${s1Int.toFixed(4)}  ·  Escopo 2: ${s2Int.toFixed(4)}  ·  Escopo 3: ${s3Int.toFixed(4)}  (tCO2e/t)`,
+            `Escopo 1: ${fine(s1Int)}  ·  Escopo 2: ${fine(s2Int)}  ·  Escopo 3: ${fine(s3Int)}  (tCO2e/t)`,
         }
       );
       y += 1;
@@ -468,22 +486,20 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   y += 4;
 
   // Document validity section
-  y = drawSubheader(doc, "Validade do Documento para EcoVadis", y);
-  y = drawBullet(doc, "Tipo de Documento Aceito: Inventário de GEE com metodologia transparente", y);
-  y = drawBullet(doc, "Validade: 12 meses a partir da data de emissão (recomendado: inventário anual)", y);
-  y = drawBullet(doc, "Formato: PDF auditável com todos os calculos e dados de atividade detalhados", y);
-  y = drawBullet(doc, "Submissão: Anexar este PDF na seção 'Meio Ambiente' do questionario EcoVadis", y);
+  y = drawSubheader(doc, "Uso do Documento", y);
+  y = drawBullet(doc, `Dados do inventário de ${latestYear}, com todos os dados de atividade e fatores detalhados nas próximas seções.`, y);
+  y = drawBullet(doc, "Confira no questionário vigente da EcoVadis os requisitos de idade, formato e idioma dos documentos.", y);
   y += 3;
 
-  y = drawSubheader(doc, "Documentos Suportados Incluidos", y);
+  y = drawSubheader(doc, "Conteúdo Deste Relatório", y);
   [
     "Resumo executivo com emissões totais por escopo e ano",
-    "Evolução grafica das emissões (tendências históricas)",
+    "Evolução gráfica das emissões (tendências históricas)",
     "Análise de intensidade (desempenho real desacoplado de demanda)",
-    "Inventário detalhado por fonte, categoria e gas",
+    "Inventário detalhado por fonte, categoria e gás",
     "Dados de atividade com rastreabilidade completa",
     "Metas de redução e plano de ações (se cadastrados)",
-    "Notas metodológicas e declaração de conformidade",
+    "Notas metodológicas e declaração de responsabilidade",
     "Certificados de verificação externa (se disponíveis)",
   ].forEach(item => { y = drawBullet(doc, item, y); });
   y += 3;
@@ -515,15 +531,14 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     };
 
     const certHead = [["Tipo", "Órgão Emissor", "Emissão", "Validade", "Status"]];
-    const today = new Date();
     const certBody = certificates.map(c => {
-      const isExpired = c.expiry_date ? new Date(c.expiry_date) < today : false;
+      const isExpired = isExpiredOn(c.expiry_date);
       return [
         CERT_LABELS[c.certificate_type] || c.certificate_type,
         c.issuing_body || "-",
-        c.issue_date ? new Date(c.issue_date).toLocaleDateString("pt-BR") : "-",
-        c.expiry_date ? new Date(c.expiry_date).toLocaleDateString("pt-BR") : "Sem validade",
-        isExpired ? "EXPIRADO" : "VALIDO",
+        formatDateOnly(c.issue_date, "-"),
+        formatDateOnly(c.expiry_date, "Sem validade"),
+        isExpired ? "EXPIRADO" : "VÁLIDO",
       ];
     });
 
@@ -533,7 +548,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       body: certBody,
       theme: "grid",
       styles: { fontSize: 8, cellPadding: 2, halign: "center" },
-      headStyles: { fillColor: GREEN as any, textColor: [255, 255, 255] },
+      headStyles: { fillColor: GREEN, textColor: [255, 255, 255] },
       columnStyles: { 0: { halign: "left" }, 1: { halign: "left" } },
       margin: { left: 14, right: 14 },
       didParseCell: (data) => {
@@ -550,17 +565,20 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       },
     });
 
-    y = (doc as any).lastAutoTable.finalY + 5;
+    y = tableEnd(doc) + 5;
     doc.setFontSize(7);
     doc.setTextColor(...GRAY);
     doc.setFont("times", "italic");
-    doc.text("Nota: Certificados de verificação externa fortalecem a credibilidade do inventário perante a avaliação EcoVadis.", 14, y);
+    doc.text("Nota: Situação dos certificados na data de emissão deste relatório, conforme cadastro da organização.", 14, y);
   }
 
   // ===== CHARTS PAGE =====
   doc.addPage();
   y = 20;
-  y = addHeader(doc, "Visualização Grafica das Emissões", y);
+  y = addHeader(doc, "Visualização Gráfica das Emissões", y);
+
+  // Só anos com lançamentos entram nos gráficos, limitados ao que cabe legível na página.
+  const chartYears = (filledYears.length ? filledYears : years).slice(-12);
 
   // Soft helper to draw a rounded panel as background for charts
   const drawPanel = (x: number, py: number, w: number, h: number, title?: string, subtitle?: string) => {
@@ -591,33 +609,32 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
   // ---------- Chart 1: Stacked bars (full width) ----------
   const panel1X = 14, panel1Y = y + 2, panel1W = 182, panel1H = 92;
-  drawPanel(panel1X, panel1Y, panel1W, panel1H, "Emissões por Escopo (tCO2e)", `Evolução consolidada do período ${years[0]} - ${years[years.length - 1]}`);
+  drawPanel(panel1X, panel1Y, panel1W, panel1H, "Emissões por Escopo (tCO2e)", `Evolução consolidada do período ${chartYears[0]} - ${chartYears[chartYears.length - 1]}`);
 
   const c1Left = panel1X + 22;
   const c1Top = panel1Y + 16;
   const c1W = panel1W - 32;
   const c1H = panel1H - 32;
 
-  const scopeData = years.map(yr => ({
+  const scopeData = chartYears.map(yr => ({
     year: yr,
     s1: getScopeTotal(sources, 1, yr),
     s2: getScopeTotal(sources, 2, yr),
     s3: getScopeTotal(sources, 3, yr),
   }));
-  const maxTotal = Math.max(...scopeData.map(d => d.s1 + d.s2 + d.s3), 1);
-  const niceMax = Math.ceil(maxTotal / 100) * 100 || maxTotal;
+  const topTotal = niceMax(Math.max(...scopeData.map(d => d.s1 + d.s2 + d.s3), 0));
 
   // Gridlines + Y labels
   doc.setFont("times", "normal");
   for (let i = 0; i <= 4; i++) {
     const tickY = c1Top + (c1H / 4) * i;
-    const val = (niceMax / 4) * (4 - i);
+    const val = (topTotal / 4) * (4 - i);
     doc.setDrawColor(230, 230, 226);
     doc.setLineWidth(0.15);
     doc.line(c1Left, tickY, c1Left + c1W, tickY);
     doc.setFontSize(6.5);
     doc.setTextColor(...GRAY);
-    doc.text(fmt(Math.round(val)), c1Left - 2, tickY + 1.5, { align: "right" });
+    doc.text(fmt(val), c1Left - 2, tickY + 1.5, { align: "right" });
   }
   // X axis baseline
   doc.setDrawColor(160, 160, 160);
@@ -625,15 +642,15 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.line(c1Left, c1Top + c1H, c1Left + c1W, c1Top + c1H);
 
   // Bars
-  const slot = c1W / years.length;
+  const slot = c1W / chartYears.length;
   const barW = Math.min(18, slot * 0.55);
   scopeData.forEach((d, i) => {
     const cx = c1Left + slot * (i + 0.5);
     const bx = cx - barW / 2;
     const total = d.s1 + d.s2 + d.s3;
-    const h1 = (d.s1 / niceMax) * c1H;
-    const h2 = (d.s2 / niceMax) * c1H;
-    const h3 = (d.s3 / niceMax) * c1H;
+    const h1 = (d.s1 / topTotal) * c1H;
+    const h2 = (d.s2 / topTotal) * c1H;
+    const h3 = (d.s3 / topTotal) * c1H;
 
     // Stack: S1 base (bottom), S2 mid, S3 top
     let baseY = c1Top + c1H;
@@ -653,7 +670,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
     // Total label on top in subtle pill
     const topY = c1Top + c1H - h1 - h2 - h3;
-    const labelText = fmt(Math.round(total));
+    const labelText = total.toLocaleString("pt-BR", { maximumFractionDigits: total < 100 ? 1 : 0 });
     doc.setFontSize(6.5);
     doc.setFont("times", "bold");
     const tw = doc.getTextWidth(labelText) + 2.5;
@@ -705,7 +722,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     { label: "Escopo 2 (localização)", value: getScopeTotal(sources, 2, latestYear), color: SCOPE_COLORS[2] },
     { label: "Escopo 3", value: getScopeTotal(sources, 3, latestYear), color: SCOPE_COLORS[3] },
   ].filter(d => d.value > 0);
-  const pieTotal = latestData.reduce((s, d) => s + d.value, 0) || 1;
+  const pieTotal = latestData.reduce((s, d) => s + d.value, 0);
 
   let startAngle = -Math.PI / 2;
   latestData.forEach(d => {
@@ -747,7 +764,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFontSize(8.5);
   doc.setFont("times", "bold");
   doc.setTextColor(...DARK);
-  doc.text(fmt(Math.round(pieTotal)), pieCx, pieCy + 2.2, { align: "center" });
+  doc.text(pieTotal.toLocaleString("pt-BR", { maximumFractionDigits: pieTotal < 100 ? 1 : 0 }), pieCx, pieCy + 2.2, { align: "center" });
   doc.setFontSize(5.5);
   doc.setFont("times", "normal");
   doc.setTextColor(...GRAY);
@@ -762,22 +779,18 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   const c3W = panel3W - 20;
   const c3H = panel3H - 30;
 
-  const maxScope = Math.max(
-    ...years.flatMap(yr => [1, 2, 3].map(s => getScopeTotal(sources, s as 1 | 2 | 3, yr))),
-    1
-  );
-  const niceMaxLine = Math.ceil(maxScope / 100) * 100 || maxScope;
+  const topLine = niceMax(Math.max(0, ...chartYears.flatMap(yr => ([1, 2, 3] as const).map(scope => getScopeTotal(sources, scope, yr)))));
 
   // Grid + Y labels
   for (let i = 0; i <= 4; i++) {
     const tickY = c3Top + (c3H / 4) * i;
-    const val = (niceMaxLine / 4) * (4 - i);
+    const val = (topLine / 4) * (4 - i);
     doc.setDrawColor(232, 232, 228);
     doc.setLineWidth(0.15);
     doc.line(c3Left, tickY, c3Left + c3W, tickY);
     doc.setFontSize(5.5);
     doc.setTextColor(...GRAY);
-    doc.text(fmt(Math.round(val)), c3Left - 1.5, tickY + 1.2, { align: "right" });
+    doc.text(fmt(val), c3Left - 1.5, tickY + 1.2, { align: "right" });
   }
   doc.setDrawColor(160, 160, 160);
   doc.setLineWidth(0.3);
@@ -787,10 +800,10 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   for (const scope of [1, 2, 3] as const) {
     doc.setDrawColor(...SCOPE_COLORS[scope]);
     doc.setLineWidth(0.9);
-    const pts = years.map((yr, i) => {
+    const pts = chartYears.map((yr, i) => {
       const v = getScopeTotal(sources, scope, yr);
-      const px = c3Left + (i * (c3W)) / Math.max(years.length - 1, 1);
-      const py = c3Top + c3H - (v / niceMaxLine) * c3H;
+      const px = c3Left + (i * (c3W)) / Math.max(chartYears.length - 1, 1);
+      const py = c3Top + c3H - (v / topLine) * c3H;
       return { x: px, y: py };
     });
     for (let i = 1; i < pts.length; i++) {
@@ -806,8 +819,8 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   }
 
   // X labels
-  years.forEach((yr, i) => {
-    const px = c3Left + (i * c3W) / Math.max(years.length - 1, 1);
+  chartYears.forEach((yr, i) => {
+    const px = c3Left + (i * c3W) / Math.max(chartYears.length - 1, 1);
     doc.setFontSize(6.5);
     doc.setFont("times", "bold");
     doc.setTextColor(...DARK);
@@ -838,7 +851,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.setFont("times", "italic");
   doc.setTextColor(...GRAY);
   doc.text(
-    "Graficos elaborados a partir dos dados consolidados do inventário. CO2 biogenico reportado separadamente.",
+    "Gráficos elaborados a partir dos dados consolidados do inventário. CO2 biogênico reportado separadamente.",
     14,
     y + 3
   );
@@ -857,14 +870,6 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     y += 6;
 
     // Intensity table
-    const intHead = [["Indicador", ...years.map(String), "Variação (%)"]];
-    const intBody: (string | number)[][] = [];
-
-    // Production row
-    const prodRow: (string | number)[] = ["Produção (t)"];
-    years.forEach(yr => prodRow.push(fmt(productionByYear[yr] || 0)));
-    prodRow.push("-");
-    intBody.push(prodRow);
 
     // Intensity rows per scope + total
     const intItems = [
@@ -876,65 +881,52 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       { label: "Escopo 3", getter: (yr: number): number | null => getScopeTotal(sources, 3, yr) },
     ];
 
-    intItems.forEach(item => {
-      const row: (string | number)[] = [`Intensidade ${item.label}`];
-      let lastVal: number | null = null;
-      let prevVal: number | null = null;
-      years.forEach((yr, i) => {
-        const vol = productionByYear[yr] || 0;
-        const emission = item.getter(yr);
-        const intensity = vol > 0 && emission !== null ? emission / vol : null;
-        row.push(intensity !== null ? intensity.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) : "-");
-        if (i === years.length - 1) lastVal = intensity;
-        if (i === years.length - 2) prevVal = intensity;
+    const intensityOf = (getter: (yr: number) => number | null, yr: number) => {
+      const volume = productionByYear[yr], emission = hasYearData(sources, yr) ? getter(yr) : null;
+      return volume === null || emission === null ? null : emission / volume;
+    };
+    yearGroups.forEach((group, index) => {
+      const isLast = index === yearGroups.length - 1;
+      autoTable(doc, {
+        startY: y,
+        head: [["Indicador", ...group.map(String), ...(isLast ? [previousYear === null ? "Variação" : `${previousYear} a ${latestYear}`] : [])]],
+        body: [
+          ["Produção (t)", ...group.map(yr => productionByYear[yr] === null ? "-" : fmt(productionByYear[yr])), ...(isLast ? [change(yr => productionByYear[yr])] : [])],
+          ...intItems.map(item => [`Intensidade ${item.label}`, ...group.map(yr => {
+            const value = intensityOf(item.getter, yr);
+            return value === null ? "-" : fine(value);
+          }), ...(isLast ? [change(yr => intensityOf(item.getter, yr))] : [])]),
+        ],
+        theme: "grid",
+        styles: { fontSize: 8, cellPadding: 2, halign: "center" },
+        headStyles: { fillColor: GREEN, textColor: [255, 255, 255] },
+        columnStyles: { 0: { halign: "left", fontStyle: "bold" } },
+        margin: { left: 14, right: 14 },
+        didParseCell: (data) => {
+          if (data.row.index === 0 && data.section === "body") {
+            data.cell.styles.fillColor = [240, 240, 240];
+            data.cell.styles.fontStyle = "italic";
+          }
+        },
       });
-      if (lastVal !== null && prevVal !== null && prevVal > 0) {
-        const variation = ((lastVal - prevVal) / prevVal) * 100;
-        row.push(`${variation > 0 ? "+" : ""}${variation.toFixed(1)}%`);
-      } else {
-        row.push("-");
-      }
-      intBody.push(row);
+      y = tableEnd(doc) + 6;
     });
-
-    autoTable(doc, {
-      startY: y,
-      head: intHead,
-      body: intBody,
-      theme: "grid",
-      styles: { fontSize: 8, cellPadding: 2, halign: "center" },
-      headStyles: { fillColor: GREEN as any, textColor: [255, 255, 255] },
-      columnStyles: { 0: { halign: "left", fontStyle: "bold" } },
-      margin: { left: 14, right: 14 },
-      didParseCell: (data) => {
-        if (data.row.index === 0 && data.section === "body") {
-          data.cell.styles.fillColor = [240, 240, 240];
-          data.cell.styles.fontStyle = "italic";
-        }
-      },
-    });
-
-    y = (doc as any).lastAutoTable.finalY + 8;
 
     // Intensity line chart in PDF
-    const intChartY = y + 5;
     const intChartH = 60;
     const intChartW = 160;
     const intChartX = 25;
-
+    y = checkPage(doc, y + 4, intChartH + 40);
     y = addHeader(doc, "Tendência de Intensidade por Escopo", y);
+    const intChartY = y + 4;
+    // Ano sem produção fica fora do gráfico; não é intensidade zero.
+    const intYears = chartYears.filter(yr => productionByYear[yr] !== null);
 
-    const intValues = years.map(yr => {
-      const vol = productionByYear[yr] || 0;
-      return {
-        year: yr,
-        total: vol > 0 ? getTotalEmissions(sources, yr) / vol : 0,
-        s1: vol > 0 ? getScopeTotal(sources, 1, yr) / vol : 0,
-        s2: vol > 0 ? getScopeTotal(sources, 2, yr) / vol : 0,
-        s3: vol > 0 ? getScopeTotal(sources, 3, yr) / vol : 0,
-      };
+    const intValues = intYears.map(yr => {
+      const vol = productionByYear[yr]!;
+      return { year: yr, total: getTotalEmissions(sources, yr) / vol, s1: getScopeTotal(sources, 1, yr) / vol, s2: getScopeTotal(sources, 2, yr) / vol, s3: getScopeTotal(sources, 3, yr) / vol };
     });
-    const maxInt = Math.max(...intValues.flatMap(d => [d.total, d.s1, d.s2, d.s3]), 0.001);
+    const maxInt = niceMax(Math.max(0, ...intValues.map(d => d.total)));
 
     // Axes
     doc.setDrawColor(180, 180, 180);
@@ -948,7 +940,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       const tickY = intChartY + (intChartH / 4) * i;
       doc.setFontSize(6);
       doc.setTextColor(...GRAY);
-      doc.text(val.toFixed(4), intChartX - 2, tickY + 1, { align: "right" });
+      doc.text(fine(val), intChartX - 2, tickY + 1, { align: "right" });
       doc.setDrawColor(235, 235, 235);
       doc.line(intChartX, tickY, intChartX + intChartW, tickY);
     }
@@ -965,7 +957,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       doc.setDrawColor(...color);
       doc.setLineWidth(key === "total" ? 1.2 : 0.7);
       const pts = intValues.map((d, i) => ({
-        x: intChartX + 8 + i * ((intChartW - 16) / (years.length - 1 || 1)),
+        x: intChartX + 8 + i * ((intChartW - 16) / (intYears.length - 1 || 1)),
         y: intChartY + intChartH - (d[key] / maxInt) * intChartH,
         v: d[key],
       }));
@@ -975,15 +967,17 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       doc.setFillColor(...color);
       pts.forEach(p => {
         doc.circle(p.x, p.y, 1, "F");
-        doc.setFontSize(5);
+        // Rótulo só no total: os escopos ficam próximos e os números se sobreporiam.
+        if (key !== "total") return;
+        doc.setFontSize(6);
         doc.setTextColor(...color);
-        doc.text(p.v.toFixed(4), p.x, p.y - 2.5, { align: "center" });
+        doc.text(fine(p.v), p.x, p.y - 2.5, { align: "center" });
       });
     });
 
     // X labels
-    years.forEach((yr, i) => {
-      const px = intChartX + 8 + i * ((intChartW - 16) / (years.length - 1 || 1));
+    intYears.forEach((yr, i) => {
+      const px = intChartX + 8 + i * ((intChartW - 16) / (intYears.length - 1 || 1));
       doc.setFontSize(7);
       doc.setTextColor(...DARK);
       doc.text(String(yr), px, intChartY + intChartH + 5, { align: "center" });
@@ -1035,8 +1029,12 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
     const categories = scope === 1 ? SCOPE1_CATEGORIES : scope === 2 ? SCOPE2_CATEGORIES : SCOPE3_CATEGORIES;
 
-    for (const cat of categories) {
-      const catSources = scopeSources.filter(s => s.categoryId === cat.id);
+    // Fonte com categoria fora da lista ainda aparece: ela conta no total do escopo.
+    const known = new Set<string>(categories.map(c => c.id));
+    const others = [...new Set(scopeSources.map(s => s.categoryId).filter(id => !known.has(id)))].map(id => ({ id, label: getCategoryLabel(scope, id), description: "" }));
+
+    for (const cat of [...categories, ...others]) {
+      const catSources = scopeSources.filter(s => s.categoryId === cat.id).sort((a, b) => Number(a.isBiomass) - Number(b.isBiomass));
       if (catSources.length === 0) continue;
 
       y = checkPage(doc, y, 25);
@@ -1050,40 +1048,45 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       doc.text(cat.description, 14, y + 4);
       y += 9;
 
-      const head = [["Fonte", "Gás", "Unidade", "Fator Emissão", "GWP", "Metodologia", "Biomassa", ...years.map(yr => `${yr}\n(tCO2e)`)]];
-      const body = catSources.map(s => [
-        s.source,
-        s.gas,
-        s.inputUnit,
-        `${s.emissionFactor} ${s.emissionFactorUnit}`,
-        String(s.gwp),
-        s.methodology,
-        s.isBiomass ? "Sim" : "Não",
-        ...years.map(yr => fmt(s.years[yr]?.emission || 0)),
-      ]);
+      const inventory = catSources.filter(s => !s.isBiomass);
+      const biogenic = catSources.filter(s => s.isBiomass);
+      for (const group of chunk(years, 6)) {
+        const sum = (list: EmissionSource[], yr: number) => {
+          const entries = list.flatMap(s => s.years[yr] ? [s.years[yr].emission] : []);
+          return entries.length ? fmt(entries.reduce((a, b) => a + b, 0)) : "-";
+        };
+        const body = catSources.map(s => [
+          s.source + (s.isBiomass && !/biog[eê]nico/i.test(s.source) ? " (CO2 biogênico)" : ""),
+          s.gas,
+          s.inputUnit,
+          s.inputUnit === "tCO2e" ? "direto" : hasYearFactors(s) ? "por ano, ver Dados de Atividade" : `${fine(s.emissionFactor)} ${s.emissionFactorUnit}`,
+          String(s.gwp),
+          s.methodology,
+          ...group.map(yr => s.years[yr] ? fmt(s.years[yr].emission) : "-"),
+        ]);
+        const subtotals: string[][] = [];
+        if (inventory.length) subtotals.push(["SUBTOTAL", "", "", "", "", "", ...group.map(yr => sum(inventory, yr))]);
+        if (biogenic.length) subtotals.push(["CO2 biogênico (fora do total)", "", "", "", "", "", ...group.map(yr => sum(biogenic, yr))]);
 
-      // Category subtotal
-      const subtotalRow = ["SUBTOTAL", "", "", "", "", "", "", ...years.map(yr =>
-        fmt(catSources.reduce((sum, s) => sum + (s.years[yr]?.emission || 0), 0))
-      )];
-      body.push(subtotalRow);
-
-      autoTable(doc, {
-        startY: y,
-        head,
-        body,
-        theme: "striped",
-        styles: { fontSize: 6.5, cellPadding: 1.5, overflow: "linebreak" },
-        headStyles: { fillColor: SCOPE_COLORS[scope] as any, textColor: [255, 255, 255], fontSize: 6.5 },
-        margin: { left: 14, right: 14 },
-        didParseCell: (data) => {
-          if (data.row.index === body.length - 1 && data.section === "body") {
-            data.cell.styles.fontStyle = "bold";
-            data.cell.styles.fillColor = [230, 230, 230];
-          }
-        },
-      });
-      y = (doc as any).lastAutoTable.finalY + 6;
+        autoTable(doc, {
+          startY: y,
+          head: [["Fonte", "Gás", "Unidade", "Fator de emissão", "GWP", "Metodologia", ...group.map(yr => `${yr}\n(tCO2e)`)]],
+          body: [...body, ...subtotals],
+          theme: "striped",
+          styles: { fontSize: 6.5, cellPadding: 1.5, overflow: "linebreak" },
+          headStyles: { fillColor: SCOPE_COLORS[scope], textColor: [255, 255, 255], fontSize: 6.5 },
+          margin: { left: 14, right: 14 },
+          didParseCell: (data) => {
+            if (data.section !== "body") return;
+            data.cell.text = data.cell.text.map(plain);
+            if (data.row.index >= body.length) {
+              data.cell.styles.fontStyle = "bold";
+              data.cell.styles.fillColor = [230, 230, 230];
+            }
+          },
+        });
+        y = tableEnd(doc) + 6;
+      }
     }
 
     // Scope total
@@ -1109,25 +1112,28 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   doc.text("Esta seção apresenta os dados de atividade utilizados no cálculo das emissões, garantindo rastreabilidade para auditoria.", 14, y);
   y += 6;
 
-  const actHead = [["Escopo", "Categoria", "Fonte", "Unidade", ...years.map(yr => `${yr}\n(Dado Ativ.)`), ...years.map(yr => `${yr}\n(tCO2e)`)]];
-  const actBody = sources.map(s => [
-    `E${s.scope}`,
-    getCategoryLabel(s.scope as 1 | 2 | 3, s.categoryId),
-    s.source,
-    s.inputUnit,
-    ...years.map(yr => fmt(s.years[yr]?.activityData || 0)),
-    ...years.map(yr => fmt(s.years[yr]?.emission || 0)),
-  ]);
-
-  autoTable(doc, {
-    startY: y,
-    head: actHead,
-    body: actBody,
-    theme: "grid",
-    styles: { fontSize: 6, cellPadding: 1.5, overflow: "linebreak" },
-    headStyles: { fillColor: GREEN as any, textColor: [255, 255, 255], fontSize: 6 },
-    margin: { left: 14, right: 14 },
-  });
+  for (const group of chunk(years, 4)) {
+    autoTable(doc, {
+      startY: y,
+      head: [["Escopo", "Categoria", "Fonte", "Unidade", ...group.flatMap(yr => [`${yr}\n(dado)`, `${yr}\n(fator)`, `${yr}\n(tCO2e)`])]],
+      body: sources.map(s => [
+        `E${s.scope}${s.isBiomass ? " biog." : ""}`,
+        getCategoryLabel(s.scope, s.categoryId),
+        s.source,
+        s.inputUnit,
+        ...group.flatMap(yr => {
+          const entry = s.years[yr];
+          return entry ? [fmt(entry.activityData), s.inputUnit === "tCO2e" ? "-" : fine(entry.emissionFactor ?? s.emissionFactor), fmt(entry.emission)] : ["-", "-", "-"];
+        }),
+      ]),
+      theme: "grid",
+      styles: { fontSize: 5.8, cellPadding: 1.2, overflow: "linebreak" },
+      headStyles: { fillColor: GREEN, textColor: [255, 255, 255], fontSize: 5.8 },
+      margin: { left: 14, right: 14 },
+      didParseCell: (data) => { data.cell.text = data.cell.text.map(plain); },
+    });
+    y = tableEnd(doc) + 6;
+  }
 
   // ===== METHODOLOGY =====
   doc.addPage();
@@ -1135,15 +1141,15 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
   y = addHeader(doc, "Notas Metodológicas", y);
 
   const methodNotes = [
-    "Este inventário foi elaborado conforme o GHG Protocol Corporate Standard (WRI/WBCSD) e as diretrizes do Programa Brasileiro GHG Protocol (PBGHGP) da FGV.",
+    "Este inventário foi elaborado com base no GHG Protocol Corporate Standard (WRI/WBCSD) e nas diretrizes do Programa Brasileiro GHG Protocol (PBGHGP) da FGV.",
     `Abordagem de consolidação: ${CONSOLIDATION_LABELS[companyInfo.consolidationApproach]}.`,
-    "Os potenciais de aquecimento global (GWP) utilizados sao do AR5 (IPCC Fifth Assessment Report, 2014).",
-    "Os gases reportados incluem: CO2, CH4, N2O, HFCs, PFCs, SF6 e NF3, conforme Protocolo de Quioto e Emenda de Doha.",
-    "Emissões de CO2 biogenico (biomassa) sao reportadas separadamente, conforme orientacao do GHG Protocol.",
+    "Os potenciais de aquecimento global (GWP) utilizados são do AR5 (IPCC Fifth Assessment Report, 2014).",
+    "Os gases reportados incluem: CO2, CH4, N2O, HFCs, PFCs, SF6 e NF3, conforme o GHG Protocol.",
+    "Emissões de CO2 biogênico (biomassa) são reportadas separadamente, conforme orientação do GHG Protocol.",
     "Escopo 2 apresenta reporte duplo: localização pelo fator médio da rede/SIN ou fator documentado e mercado por fatores de fornecedores, contratos ou certificados. Os resultados não são somados; ausência de fator de mercado não é tratada como zero.",
-    "Os fatores de emissão utilizados provem de fontes oficiais: IPCC 2006, MCTI, DEFRA, Ecoinvent e publicacoes setoriais.",
+    "Os fatores de emissão seguem a fonte indicada em cada lançamento. As bases do aplicativo usam IPCC 2006, MCTI e o Programa Brasileiro GHG Protocol; fatores informados pela organização devem ter evidência própria. Eletricidade da rede e combustíveis com mistura obrigatória usam o fator de cada ano.",
     `Ano-base: ${companyInfo.baseYear}. Anos cobertos pelo inventário: ${years.join(", ")}.`,
-    "Os calculos seguem a formula: Emissão (tCO2e) = Dado de Atividade x Fator de Emissão x GWP.",
+    "Fórmula: Emissão (tCO2e) = Dado de Atividade x Fator de Emissão x GWP, dividida por 1.000 quando o fator está em kg. Fatores já expressos em CO2e usam GWP 1.",
     "Referência técnica: Ferramenta de Cálculo GHG Protocol - FGV/GVces.",
   ];
 
@@ -1166,20 +1172,21 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
 
   // ===== REDUCTION TARGETS =====
   if (targets.length > 0) {
-    y = checkPage(doc, y, 40);
-    if (y < 30) y = 20;
     doc.addPage();
     y = 20;
     y = addHeader(doc, "Metas de Redução", y);
 
-    const tgtHead = [["Escopo", "Ano-base", "Ano-meta", "Redução (%)", "Tipo", "Métrica Intensidade"]];
+    const tgtHead = [["Escopo", "Ano-base", "Ano-meta", "Redução (%)", "Tipo", "Andamento"]];
     const tgtBody = targets.map(t => [
       `Escopo ${t.scope}`,
       String(t.baseYear),
       String(t.targetYear),
       `${t.reductionPercent}%`,
       t.type === "absoluta" ? "Absoluta" : "Intensidade",
-      t.intensityMetric || "-",
+      (() => {
+        const result = targetProgress(t, sources, production, years);
+        return result.status === "missing" ? plain(result.reason) : `${result.reductionPercent >= 0 ? "Redução" : "Aumento"} de ${Math.abs(result.reductionPercent).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% em ${result.year}`;
+      })(),
     ]);
 
     autoTable(doc, {
@@ -1188,16 +1195,15 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       body: tgtBody,
       theme: "grid",
       styles: { fontSize: 8, cellPadding: 2, halign: "center" },
-      headStyles: { fillColor: GREEN as any, textColor: [255, 255, 255] },
+      headStyles: { fillColor: GREEN, textColor: [255, 255, 255] },
       margin: { left: 14, right: 14 },
     });
-    y = (doc as any).lastAutoTable.finalY + 8;
+    y = tableEnd(doc) + 8;
   }
 
   // ===== REDUCTION ACTIONS =====
   if (actions.length > 0) {
-    y = checkPage(doc, y, 40);
-    if (y > 240) { doc.addPage(); y = 20; }
+    y = checkPage(doc, y + 4, 50);
     y = addHeader(doc, "Plano de Ações de Redução", y);
 
     const actionsHead = [["Ação", "Escopo", "Redução Est. (tCO2e)", "Status", "Prazo", "Responsável", "Investimento (R$)"]];
@@ -1206,7 +1212,7 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       `E${a.scope}`,
       fmt(a.estimatedReduction),
       a.status.charAt(0).toUpperCase() + a.status.slice(1),
-      a.deadline ? new Date(a.deadline).toLocaleDateString("pt-BR") : "-",
+      formatDateOnly(a.deadline, "-"),
       a.responsible || "-",
       a.investmentBRL ? `R$ ${fmt(a.investmentBRL)}` : "-",
     ]);
@@ -1217,23 +1223,23 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
       body: actionsBody,
       theme: "grid",
       styles: { fontSize: 7, cellPadding: 2, overflow: "linebreak" },
-      headStyles: { fillColor: GREEN as any, textColor: [255, 255, 255] },
+      headStyles: { fillColor: GREEN, textColor: [255, 255, 255] },
       margin: { left: 14, right: 14 },
       columnStyles: { 0: { cellWidth: 45 } },
     });
-    y = (doc as any).lastAutoTable.finalY + 8;
+    y = tableEnd(doc) + 8;
   }
 
   // ===== DECLARATION =====
   doc.addPage();
   y = 20;
-  y = addHeader(doc, "Declaração de Verificação", y);
+  y = addHeader(doc, "Declaração de Responsabilidade", y);
 
   // Body paragraphs
   const declarationParas = [
-    "Declaro que as informacoes contidas neste inventário de emissões de gases de efeito estufa foram elaboradas em conformidade com os principios e diretrizes do GHG Protocol Corporate Standard (WRI/WBCSD) e do Programa Brasileiro GHG Protocol (PBGHGP) da FGV.",
-    "Os dados de atividade, fatores de emissão e metodologias de cálculo utilizados estao devidamente documentados e disponíveis para verificação independente por organismo de terceira parte.",
-    "Este documento foi gerado eletronicamente e constitui registro auditável do inventário de emissões da organização.",
+    "Declaro que as informações contidas neste inventário de emissões de gases de efeito estufa foram elaboradas com base nos princípios e diretrizes do GHG Protocol Corporate Standard (WRI/WBCSD) e do Programa Brasileiro GHG Protocol (PBGHGP) da FGV.",
+    "Os dados de atividade, fatores de emissão e metodologias de cálculo utilizados estão devidamente documentados e disponíveis para verificação independente por organismo de terceira parte.",
+    "Este documento foi gerado eletronicamente. Esta declaração é da própria organização e não substitui a verificação por organismo independente.",
   ];
   declarationParas.forEach(p => {
     y = drawParagraph(doc, p, y, { lineHeight: 5 });
@@ -1332,7 +1338,9 @@ export async function exportInventoryPdf(data: ExportData, options: { mode?: "sa
     );
   }
 
-  const fileName = `Inventário_GEE_${companyInfo.name?.replace(/\s+/g, "_") || "Organização"}_${new Date().toISOString().slice(0, 10)}.pdf`;
+  // Só caracteres aceitos em qualquer sistema: um nome como "A/B Ltda." quebraria o arquivo.
+  const safeName = (companyInfo.name || "Organizacao").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g, "");
+  const fileName = `Inventario_GEE_${safeName}_${todayIso()}.pdf`;
   if (mode === "blob") {
     const blob = doc.output("blob");
     return { blob, url: URL.createObjectURL(blob), fileName };

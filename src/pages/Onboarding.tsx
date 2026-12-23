@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useOrganization } from "@/contexts/OrganizationContext";
-import { supabase } from "@/integrations/supabase/client";
+import { createOrganization } from "@/lib/createOrganization";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,9 +45,9 @@ export default function Onboarding() {
     setSaving(true); setError(null);
     try {
       const payload = { ...parsed.data, inventory_years: [...new Set(parsed.data.inventory_years)].sort((a, b) => a - b) };
-      const { data, error: insertError } = await supabase.from("organizations").insert({ ...payload, created_by: session.user.id }).select("id").single();
-      if (insertError || !data) { setError("Não foi possível cadastrar a empresa. Tente novamente."); return; }
-      setCurrentOrg(data.id);
+      const id = await createOrganization(payload, session.user.id);
+      if (!id) { setError("Não foi possível cadastrar a empresa. Tente novamente."); return; }
+      setCurrentOrg(id);
       await refreshOrgs();
       toast({ title: "Empresa cadastrada", description: "O inventário está pronto para receber os primeiros lançamentos." });
       navigate("/", { replace: true });

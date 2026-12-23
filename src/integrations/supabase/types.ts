@@ -251,6 +251,8 @@ export type Database = {
           consolidation_approach: string
           created_at: string
           created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
           id: string
           inventory_years: NonNullable<Json>
           logo_path: string | null
@@ -267,6 +269,8 @@ export type Database = {
           consolidation_approach?: string
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
           id?: string
           inventory_years?: NonNullable<Json>
           logo_path?: string | null
@@ -282,6 +286,8 @@ export type Database = {
           consolidation_approach?: string
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
           id?: string
           inventory_years?: NonNullable<Json>
           logo_path?: string | null
@@ -790,6 +796,15 @@ export type Database = {
     }
     Functions: {
       accept_invitation: { Args: { _token: string }; Returns: string }
+      cancel_organization: { Args: { _org_id: string }; Returns: undefined }
+      invitation_company_name: { Args: { _token: string }; Returns: string }
+      organization_member_emails: {
+        Args: { _org_id: string }
+        Returns: {
+          email: string
+          user_id: string
+        }[]
+      }
       can_manage_org: {
         Args: { _org_id: string; _user_id: string }
         Returns: boolean

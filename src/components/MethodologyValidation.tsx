@@ -2,8 +2,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { EmissionSource, CompanyInfo, getScopeTotal, getTotalEmissions, DEFAULT_GWP, CONSOLIDATION_LABELS, getCategoryLabel } from "@/data/ghgData";
+import { EmissionSource, CompanyInfo, getScopeTotal, getTotalEmissions, CONSOLIDATION_LABELS, getCategoryLabel } from "@/data/ghgData";
 import { BookOpen, Calculator, FileCheck2, Sigma, Info } from "lucide-react";
+import { useReferenceData } from "@/hooks/useReferenceData";
+import { hasYearFactors } from "@/lib/emissionMath";
+import { hasYearData } from "@/lib/inventoryYears";
+import { percentChange } from "@/lib/periodMath";
 import { inventoryTotalByScope2Method, scope2YearTotals } from "@/lib/scope2";
 
 interface Props {
@@ -17,7 +21,7 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
     : []
   ).sort((a, b) => a - b);
 
-  const variation = (curr: number, prev: number) => prev === 0 ? 0 : ((curr - prev) / prev) * 100;
+  const { gwp } = useReferenceData();
 
   return (
     <div className="space-y-6">
@@ -68,7 +72,7 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
             </div>
             <div className="rounded-md border p-3">
               <p className="font-semibold mb-1">Intensidade de Emissões</p>
-              <p className="font-mono text-xs">I = Total tCO₂e ÷ Produção (t, un, R$)</p>
+              <p className="font-mono text-xs">I = Total tCO₂e ÷ Produção (t)</p>
             </div>
             <div className="rounded-md border p-3">
               <p className="font-semibold mb-1">Eletricidade — Location-based</p>
@@ -83,9 +87,9 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
           <div>
             <p className="font-semibold mb-2 mt-2">GWP padrão (AR5 / 100 anos):</p>
             <div className="flex flex-wrap gap-2">
-              {Object.entries(DEFAULT_GWP).map(([gas, gwp]) => (
+              {Object.entries(gwp).map(([gas, value]) => (
                 <Badge key={gas} variant="secondary" className="font-mono">
-                  {gas} = {gwp}
+                  {gas} = {value.toLocaleString("pt-BR")}
                 </Badge>
               ))}
             </div>
@@ -97,14 +101,14 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Sigma className="h-5 w-5 text-primary" />
-            Projeções e Totais por Ano
+            Totais por Ano
           </CardTitle>
         </CardHeader>
         <CardContent>
           {years.length === 0 ? (
             <Alert>
               <Info className="h-4 w-4" />
-              <AlertDescription>Configure os anos do inventário em "Organização" para ver a projeção.</AlertDescription>
+              <AlertDescription>Configure os anos do inventário em "Organização" para ver os totais.</AlertDescription>
             </Alert>
           ) : (
             <div className="overflow-x-auto">
@@ -129,8 +133,9 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
                     const e2Market = scope2YearTotals(sources, y).marketBased;
                     const total = getTotalEmissions(sources, y);
                     const totalMarket = inventoryTotalByScope2Method(sources, y, "market");
-                    const prev = idx > 0 ? getTotalEmissions(sources, years[idx - 1]) : 0;
-                    const v = idx > 0 ? variation(total, prev) : null;
+                    // Ano aberto sem lançamentos não é queda de 100%.
+                    const comparable = idx > 0 && hasYearData(sources, y) && hasYearData(sources, years[idx - 1]);
+                    const v = comparable ? percentChange(total, getTotalEmissions(sources, years[idx - 1])) : null;
                     return (
                       <TableRow key={y}>
                         <TableCell className="font-semibold">{y}{y === companyInfo.baseYear && <Badge variant="outline" className="ml-2 text-[10px]">base</Badge>}</TableCell>
@@ -185,7 +190,7 @@ export default function MethodologyValidation({ sources, companyInfo }: Props) {
                       <TableCell className="text-xs">{getCategoryLabel(s.scope, s.categoryId)}</TableCell>
                       <TableCell className="text-xs font-medium">{s.source}</TableCell>
                       <TableCell className="text-xs">{s.gas}</TableCell>
-                      <TableCell className="text-right font-mono text-xs">{s.emissionFactor}</TableCell>
+                      <TableCell className="text-right font-mono text-xs">{hasYearFactors(s) ? "por ano" : s.emissionFactor.toLocaleString("pt-BR", { maximumFractionDigits: 6 })}</TableCell>
                       <TableCell className="text-xs">{s.emissionFactorUnit}</TableCell>
                       <TableCell className="text-right font-mono text-xs">{s.gwp}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">{s.methodology}</TableCell>

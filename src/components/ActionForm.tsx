@@ -6,16 +6,19 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ReductionAction, SCOPE1_CATEGORIES, SCOPE2_CATEGORIES, SCOPE3_CATEGORIES } from "@/data/ghgData";
-import { Plus, Pencil, Trash2, Sparkles, CheckCircle2, Clock, PlayCircle, DollarSign } from "lucide-react";
+import ConfirmDelete from "@/components/ConfirmDelete";
+import { useOrganization } from "@/contexts/OrganizationContext";
+import { formatDateOnly, todayIso } from "@/lib/dates";
+import { Plus, Pencil, Sparkles, CheckCircle2, Clock, PlayCircle, DollarSign } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 
 interface Props {
   actions: ReductionAction[];
-  onAdd: (action: ReductionAction) => void;
-  onUpdate: (action: ReductionAction) => void;
-  onRemove: (id: string) => void;
+  onAdd: (action: ReductionAction) => Promise<boolean>;
+  onUpdate: (action: ReductionAction) => Promise<boolean>;
+  onRemove: (id: string) => Promise<boolean>;
 }
 
 type ActionStatus = ReductionAction["status"];
@@ -47,6 +50,8 @@ function getCategoriesForScope(scope: 1 | 2 | 3) {
 export default function ActionForm({ actions, onAdd, onUpdate, onRemove }: Props) {
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const { canWrite } = useOrganization();
+  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyAction);
 
   const resetForm = () => { setForm(emptyAction); setEditingId(null); };
@@ -57,18 +62,20 @@ export default function ActionForm({ actions, onAdd, onUpdate, onRemove }: Props
     setOpen(true);
   };
 
-  const handleSubmit = () => {
-    if (!form.title.trim()) {
-      toast({ title: "Erro", description: "Informe o título da ação.", variant: "destructive" });
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const problem = !form.title.trim() ? "Informe o título da ação."
+      : !(form.estimatedReduction >= 0) || !(form.investmentBRL >= 0) ? "Redução estimada e investimento não podem ser negativos." : null;
+    if (problem) {
+      toast({ title: "Confira a ação", description: problem, variant: "destructive" });
       return;
     }
-    if (editingId) {
-      onUpdate({ ...form, id: editingId });
-      toast({ title: "Ação atualizada" });
-    } else {
-      onAdd({ ...form, id: crypto.randomUUID() });
-      toast({ title: "Ação adicionada" });
-    }
+    const action = { ...form, title: form.title.trim() };
+    setSaving(true);
+    const saved = editingId ? await onUpdate({ ...action, id: editingId }) : await onAdd({ ...action, id: crypto.randomUUID() });
+    setSaving(false);
+    if (!saved) return;
+    toast({ title: editingId ? "Ação atualizada" : "Ação adicionada" });
     resetForm();
     setOpen(false);
   };
@@ -82,7 +89,7 @@ export default function ActionForm({ actions, onAdd, onUpdate, onRemove }: Props
           <Sparkles className="h-5 w-5 text-primary" />
           Ações de Redução
         </CardTitle>
-        <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
+        {canWrite && <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
           <DialogTrigger asChild>
             <Button size="sm"><Plus className="h-4 w-4 mr-1" />Nova Ação</Button>
           </DialogTrigger>
@@ -90,24 +97,24 @@ export default function ActionForm({ actions, onAdd, onUpdate, onRemove }: Props
             <DialogHeader>
               <DialogTitle>{editingId ? "Editar Ação" : "Nova Ação de Redução"}</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4 pt-2">
+            <form onSubmit={handleSubmit} className="space-y-4 pt-2" noValidate>
               <div className="space-y-2">
-                <Label>Título</Label>
-                <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Ex: Substituição de frota por veículos elétricos" />
+                <Label htmlFor="action-title">Título</Label>
+                <Input id="action-title" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Ex: Substituição de frota por veículos elétricos" />
               </div>
               <div className="space-y-2">
-                <Label>Descrição</Label>
-                <Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Detalhe a ação de redução..." rows={3} />
+                <Label htmlFor="action-description">Descrição</Label>
+                <Textarea id="action-description" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Detalhe a ação de redução..." rows={3} />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Escopo</Label>
+                  <Label htmlFor="action-scope">Escopo</Label>
                   <Select value={String(form.scope)} onValueChange={v => {
                     const scope = Number(v) as 1|2|3;
                     const cats = getCategoriesForScope(scope);
                     setForm(f => ({ ...f, scope, categoryId: cats[0]?.id || "" }));
                   }}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="action-scope"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="1">Escopo 1</SelectItem>
                       <SelectItem value="2">Escopo 2</SelectItem>
@@ -116,9 +123,9 @@ export default function ActionForm({ actions, onAdd, onUpdate, onRemove }: Props
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Categoria</Label>
+                  <Label htmlFor="action-category">Categoria</Label>
                   <Select value={form.categoryId} onValueChange={v => setForm(f => ({ ...f, categoryId: v }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="action-category"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {categories.map(c => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}
                     </SelectContent>
@@ -127,9 +134,9 @@ export default function ActionForm({ actions, onAdd, onUpdate, onRemove }: Props
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Status</Label>
+                  <Label htmlFor="action-status">Status</Label>
                   <Select value={form.status} onValueChange={v => setForm(f => ({ ...f, status: v as ActionStatus }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="action-status"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="planejada">Planejada</SelectItem>
                       <SelectItem value="em andamento">Em Andamento</SelectItem>
@@ -138,30 +145,30 @@ export default function ActionForm({ actions, onAdd, onUpdate, onRemove }: Props
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Redução Estimada (tCO₂e)</Label>
-                  <Input type="number" min={0} value={form.estimatedReduction} onChange={e => setForm(f => ({ ...f, estimatedReduction: Number(e.target.value) }))} />
+                  <Label htmlFor="action-reduction">Redução Estimada (tCO₂e)</Label>
+                  <Input id="action-reduction" type="number" step="any" min={0} value={form.estimatedReduction} onChange={e => setForm(f => ({ ...f, estimatedReduction: Number(e.target.value) }))} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Responsável</Label>
-                  <Input value={form.responsible} onChange={e => setForm(f => ({ ...f, responsible: e.target.value }))} placeholder="Ex: Engenharia" />
+                  <Label htmlFor="action-responsible">Responsável</Label>
+                  <Input id="action-responsible" value={form.responsible} onChange={e => setForm(f => ({ ...f, responsible: e.target.value }))} placeholder="Ex: Engenharia" />
                 </div>
                 <div className="space-y-2">
-                  <Label>Prazo</Label>
-                  <Input type="date" value={form.deadline} onChange={e => setForm(f => ({ ...f, deadline: e.target.value }))} />
+                  <Label htmlFor="action-deadline">Prazo</Label>
+                  <Input id="action-deadline" type="date" value={form.deadline} onChange={e => setForm(f => ({ ...f, deadline: e.target.value }))} />
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Investimento (R$)</Label>
-                <Input type="number" min={0} value={form.investmentBRL} onChange={e => setForm(f => ({ ...f, investmentBRL: Number(e.target.value) }))} />
+                <Label htmlFor="action-investment">Investimento (R$)</Label>
+                <Input id="action-investment" type="number" step="any" min={0} value={form.investmentBRL} onChange={e => setForm(f => ({ ...f, investmentBRL: Number(e.target.value) }))} />
               </div>
-              <Button className="w-full" onClick={handleSubmit}>
-                {editingId ? "Salvar Alterações" : "Adicionar Ação"}
+              <Button type="submit" className="w-full" disabled={saving}>
+                {saving ? "Salvando…" : editingId ? "Salvar alterações" : "Adicionar ação"}
               </Button>
-            </div>
+            </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
       </CardHeader>
       <CardContent>
         {actions.length === 0 ? (
@@ -169,7 +176,8 @@ export default function ActionForm({ actions, onAdd, onUpdate, onRemove }: Props
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {actions.map(action => {
-              const status = statusConfig[action.status];
+              const status = statusConfig[action.status] ?? statusConfig.planejada;
+              const late = action.status !== "concluída" && /^\d{4}-/.test(action.deadline) && action.deadline < todayIso();
               const StatusIcon = status.icon;
               return (
                 <div key={action.id} className="rounded-lg border p-4 flex flex-col gap-3 hover:shadow-md transition-shadow">
@@ -184,7 +192,7 @@ export default function ActionForm({ actions, onAdd, onUpdate, onRemove }: Props
                   <div className="mt-auto space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-muted-foreground">Escopo {action.scope}</span>
-                      <span className="font-semibold text-primary">-{action.estimatedReduction} tCO₂e</span>
+                      <span className="font-semibold text-primary">-{action.estimatedReduction.toLocaleString("pt-BR")} tCO₂e</span>
                     </div>
                     {action.investmentBRL > 0 && (
                       <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -194,11 +202,11 @@ export default function ActionForm({ actions, onAdd, onUpdate, onRemove }: Props
                     )}
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground border-t pt-2">
-                    <span>{action.responsible}</span>
-                    <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleEdit(action)}><Pencil className="h-3 w-3" /></Button>
-                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => { onRemove(action.id); toast({ title: "Ação removida" }); }}><Trash2 className="h-3 w-3 text-destructive" /></Button>
-                    </div>
+                    <span>{action.responsible}{action.deadline && <span className={`block ${late ? "font-medium text-destructive" : ""}`}>Prazo: {formatDateOnly(action.deadline)}{late ? " (vencido)" : ""}</span>}</span>
+                    {canWrite && <div className="flex gap-1">
+                      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Editar ${action.title}`} onClick={() => handleEdit(action)}><Pencil className="h-3.5 w-3.5" /></Button>
+                      <ConfirmDelete name={action.title} onConfirm={async () => { if (await onRemove(action.id)) toast({ title: "Ação cancelada" }); }} />
+                    </div>}
                   </div>
                 </div>
               );

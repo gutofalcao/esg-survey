@@ -41,6 +41,14 @@ export interface Scope2SourceYear {
 export function scope2SourceYear(source: EmissionSource, year: number): Scope2SourceYear {
   const entry = source.years[year];
   const activityData = entry?.activityData ?? 0;
+  // Vapor, calor e resfriamento já usam o fator do fornecedor: sem fator próprio de mercado, vale o mesmo resultado nos dois métodos.
+  if (entry && source.categoryId === "energia_termica" && !validFactor(entry.marketEmissionFactor)) {
+    const factor = entry.emissionFactor ?? source.emissionFactor;
+    return {
+      activityData, locationEmissionFactor: factor, locationEmission: entry.emission,
+      marketEmissionFactor: factor, marketEmission: entry.emission, marketInstrument: "Fator do fornecedor de energia térmica",
+    };
+  }
   const marketFactor = validFactor(entry?.marketEmissionFactor) ? entry.marketEmissionFactor : null;
   const storedMarket = entry?.marketEmission;
   return {

@@ -39,13 +39,13 @@ export default function OrgLogoUpload() {
     }
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
+      const ext = file.type.split("/")[1].replace("jpeg", "jpg");
       // Cada envio gera um novo arquivo: versões anteriores ficam preservadas.
       const path = `${currentOrgId}/logo-${Date.now()}.${ext}`;
       const { error: upErr } = await supabase.storage.from(ORG_LOGO_BUCKET).upload(path, file, { contentType: file.type });
       if (upErr) throw upErr;
-      const { error: dbErr } = await supabase.from("organizations").update({ logo_path: path }).eq("id", currentOrgId);
-      if (dbErr) throw dbErr;
+      const { data: saved, error: dbErr } = await supabase.from("organizations").update({ logo_path: path }).eq("id", currentOrgId).select("id");
+      if (dbErr || !saved.length) throw dbErr ?? new Error("logo not saved");
       await refreshOrgs();
       qc.invalidateQueries({ queryKey: ["org-logo-preview"] });
       toast({ title: "Logotipo atualizado", description: "Ele aparecerá na capa e nas páginas do relatório PDF." });

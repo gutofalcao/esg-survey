@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TrendingDown, TrendingUp, Minus, CalendarRange } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { useOrganization } from "@/contexts/OrganizationContext";
-import { EmissionSource } from "@/data/ghgData";
-import { MONTH_LABELS, PeriodEntry } from "@/hooks/usePeriodMonitoring";
+import { Label } from "@/components/ui/label";
+import { getCategoryLabel, type EmissionSource } from "@/data/ghgData";
+import { MONTH_LABELS, type PeriodEntry } from "@/hooks/usePeriodMonitoring";
+import { countedEntries, monthlyTonnes, percentChange } from "@/lib/periodMath";
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend,
   LineChart, ReferenceDot,
@@ -16,32 +16,13 @@ interface Props {
   year: number;
   sources: EmissionSource[];
   entries: PeriodEntry[];
+  previousEntries: PeriodEntry[];
 }
 
-function distributeEntry(e: PeriodEntry, arr: number[]) {
-  const t = e.emission_kgco2e / 1000;
-  if (e.period_type === "monthly") arr[e.period_index - 1] += t;
-  else if (e.period_type === "quarterly") {
-    const start = (e.period_index - 1) * 3;
-    for (let i = 0; i < 3; i++) arr[start + i] += t / 3;
-  } else {
-    for (let i = 0; i < 12; i++) arr[i] += t / 12;
-  }
-}
+const fmt = (value: number, digits = 2) => value.toLocaleString("pt-BR", { maximumFractionDigits: digits });
 
-function buildMonthly(entries: PeriodEntry[], sourceIds: Set<string>) {
-  const arr = Array(12).fill(0);
-  entries.filter(e => sourceIds.has(e.source_id)).forEach(e => distributeEntry(e, arr));
-  return arr;
-}
-
-function pctChange(curr: number, prev: number) {
-  if (prev === 0 && curr === 0) return 0;
-  if (prev === 0) return 100;
-  return ((curr - prev) / Math.abs(prev)) * 100;
-}
-
-function TrendBadge({ value }: { value: number }) {
+function TrendBadge({ value }: { value: number | null }) {
+  if (value === null) return <Badge variant="outline" className="bg-muted text-muted-foreground">sem base</Badge>;
   const Icon = value > 0.5 ? TrendingUp : value < -0.5 ? TrendingDown : Minus;
   const cls = value > 0.5
     ? "bg-destructive/10 text-destructive border-destructive/20"
@@ -51,64 +32,38 @@ function TrendBadge({ value }: { value: number }) {
   return (
     <Badge variant="outline" className={cls}>
       <Icon className="h-3 w-3 mr-1" />
-      {value > 0 ? "+" : ""}{value.toFixed(1)}%
+      {value > 0 ? "+" : ""}{fmt(value, 1)}%
     </Badge>
   );
 }
 
-export default function MoMYoYCharts({ year, sources, entries }: Props) {
-  const { currentOrgId } = useOrganization();
-  const [prevYearEntries, setPrevYearEntries] = useState<PeriodEntry[]>([]);
+export default function MoMYoYCharts({ year, sources, entries, previousEntries }: Props) {
   const [scopeFilter, setScopeFilter] = useState<"all" | "1" | "2" | "3">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [decimals, setDecimals] = useState<number>(2);
-  const [useThousands, setUseThousands] = useState<boolean>(true);
-
-  const formatTco2e = (v: number) => {
-    const formatter = new Intl.NumberFormat("pt-BR", {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-      useGrouping: useThousands,
-    });
-    return `${formatter.format(v)} tCO₂e`;
-  };
-
-  useEffect(() => {
-    if (!currentOrgId) { setPrevYearEntries([]); return; }
-    (async () => {
-      const { data } = await (supabase as any)
-        .from("period_entries")
-        .select("*")
-        .eq("organization_id", currentOrgId)
-        .eq("year", year - 1);
-      setPrevYearEntries((data || []) as PeriodEntry[]);
-    })();
-  }, [currentOrgId, year]);
-
-  // Reset category if scope filter excludes it
-  useEffect(() => { setCategoryFilter("all"); }, [scopeFilter]);
+  const formatTco2e = (v: number) => `${fmt(v)} tCO₂e`;
+  const current = useMemo(() => countedEntries(entries, sources), [entries, sources]);
+  const previous = useMemo(() => countedEntries(previousEntries, sources), [previousEntries, sources]);
 
   const availableCategories = useMemo(() => {
     const inScope = scopeFilter === "all" ? sources : sources.filter(s => s.scope === Number(scopeFilter));
-    const set = new Map<string, string>();
-    inScope.forEach(s => { if (!set.has(s.categoryId)) set.set(s.categoryId, s.categoryId); });
-    return Array.from(set.keys()).sort();
+    const labels = new Map(inScope.map(s => [`${s.scope}|${s.categoryId}`, `E${s.scope} · ${getCategoryLabel(s.scope, s.categoryId)}`]));
+    return [...labels].sort((a, b) => a[1].localeCompare(b[1], "pt-BR", { numeric: true }));
   }, [sources, scopeFilter]);
 
-  const scopesToShow = scopeFilter === "all" ? ([1, 2, 3] as const) : ([Number(scopeFilter)] as const);
+  const scopesToShow = useMemo(() => scopeFilter === "all" ? [1, 2, 3] : [Number(scopeFilter)], [scopeFilter]);
 
   const filteredSources = useMemo(() => {
     return sources.filter(s =>
       (scopeFilter === "all" || s.scope === Number(scopeFilter)) &&
-      (categoryFilter === "all" || s.categoryId === categoryFilter)
+      (categoryFilter === "all" || `${s.scope}|${s.categoryId}` === categoryFilter)
     );
   }, [sources, scopeFilter, categoryFilter]);
 
   // YTD: months 0..lastFilledIdx of current year vs same months of previous year
   const ytd = useMemo(() => {
     const ids = new Set(filteredSources.map(s => s.id));
-    const curr = buildMonthly(entries, ids);
-    const prev = buildMonthly(prevYearEntries, ids);
+    const curr = monthlyTonnes(current.filter(e => ids.has(e.source_id)));
+    const prev = monthlyTonnes(previous.filter(e => ids.has(e.source_id)));
     const lastIdx = (() => {
       for (let i = 11; i >= 0; i--) if (curr[i] > 0) return i;
       return -1;
@@ -126,49 +81,48 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
       [`${year}`]: i <= (lastIdx < 0 ? -1 : lastIdx) ? Number(cumCurr[i].toFixed(3)) : null,
       [`${year - 1}`]: Number(cumPrev[i].toFixed(3)),
     }));
-    if (lastIdx < 0) return { totalCurr: 0, totalPrev: 0, change: 0, lastIdx: -1, sparkData, currentValue: 0 };
+    if (lastIdx < 0) return { totalCurr: 0, totalPrev: 0, change: null, lastIdx: -1, sparkData, currentValue: 0 };
     const totalCurr = cumCurr[lastIdx];
     const totalPrev = cumPrev[lastIdx];
-    return { totalCurr, totalPrev, change: pctChange(totalCurr, totalPrev), lastIdx, sparkData, currentValue: cumCurr[lastIdx] };
-  }, [entries, prevYearEntries, filteredSources, year]);
+    return { totalCurr, totalPrev, change: percentChange(totalCurr, totalPrev), lastIdx, sparkData, currentValue: cumCurr[lastIdx] };
+  }, [current, previous, filteredSources, year]);
 
   const perScope = useMemo(() => {
     return scopesToShow.map(scope => {
       const ids = new Set(filteredSources.filter(s => s.scope === scope).map(s => s.id));
-      const curr = buildMonthly(entries, ids);
-      const prev = buildMonthly(prevYearEntries, ids);
+      const curr = monthlyTonnes(current.filter(e => ids.has(e.source_id)));
+      const prev = monthlyTonnes(previous.filter(e => ids.has(e.source_id)));
 
       const data = MONTH_LABELS.map((m, i) => {
-        const mom = i === 0 ? 0 : pctChange(curr[i], curr[i - 1]);
-        const yoy = pctChange(curr[i], prev[i]);
+        const mom = i === 0 ? null : percentChange(curr[i], curr[i - 1]);
+        const yoy = percentChange(curr[i], prev[i]);
         return {
           month: m,
           [`${year}`]: Number(curr[i].toFixed(3)),
           [`${year - 1}`]: Number(prev[i].toFixed(3)),
-          MoM: Number(mom.toFixed(1)),
-          YoY: Number(yoy.toFixed(1)),
+          "Mês anterior": curr[i] > 0 && mom !== null ? Number(mom.toFixed(1)) : null,
+          "Ano anterior": curr[i] > 0 && yoy !== null ? Number(yoy.toFixed(1)) : null,
         };
       });
 
-      const totalCurr = curr.reduce((a, b) => a + b, 0);
-      const totalPrev = prev.reduce((a, b) => a + b, 0);
-      const yoyTotal = pctChange(totalCurr, totalPrev);
-
-      const filledMonths = curr.map((v, i) => ({ v, i })).filter(x => x.v > 0);
-      const lastIdx = filledMonths.length ? filledMonths[filledMonths.length - 1].i : -1;
-      const momLast = lastIdx > 0 ? pctChange(curr[lastIdx], curr[lastIdx - 1]) : 0;
+      // Compara só os meses já lançados: no meio do ano, o ano anterior completo pareceria uma grande redução.
+      const lastIdx = curr.reduce((last, v, i) => v > 0 ? i : last, -1);
+      const totalCurr = curr.slice(0, lastIdx + 1).reduce((a, b) => a + b, 0);
+      const totalPrev = prev.slice(0, lastIdx + 1).reduce((a, b) => a + b, 0);
+      const yoyTotal = lastIdx < 0 ? null : percentChange(totalCurr, totalPrev);
+      const momLast = lastIdx > 0 ? percentChange(curr[lastIdx], curr[lastIdx - 1]) : null;
 
       return { scope, data, totalCurr, totalPrev, yoyTotal, momLast, lastIdx };
     });
-  }, [entries, prevYearEntries, filteredSources, year, scopesToShow]);
+  }, [current, previous, filteredSources, year, scopesToShow]);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <div>
-          <label className="text-xs text-muted-foreground">Escopo (MoM/YoY)</label>
-          <Select value={scopeFilter} onValueChange={v => setScopeFilter(v as any)}>
-            <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+          <Label htmlFor="trend-scope" className="text-xs text-muted-foreground">Escopo da comparação</Label>
+          <Select value={scopeFilter} onValueChange={v => { setScopeFilter(v as typeof scopeFilter); setCategoryFilter("all"); }}>
+            <SelectTrigger id="trend-scope" className="w-36"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos</SelectItem>
               <SelectItem value="1">Escopo 1</SelectItem>
@@ -178,35 +132,14 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
           </Select>
         </div>
         <div>
-          <label className="text-xs text-muted-foreground">Categoria</label>
+          <Label htmlFor="trend-category" className="text-xs text-muted-foreground">Categoria</Label>
           <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="trend-category" className="w-72 max-w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas</SelectItem>
-              {availableCategories.map(c => (
-                <SelectItem key={c} value={c}>{c}</SelectItem>
+              {availableCategories.map(([id, label]) => (
+                <SelectItem key={id} value={id}>{label}</SelectItem>
               ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <label className="text-xs text-muted-foreground">Casas decimais (YTD)</label>
-          <Select value={String(decimals)} onValueChange={v => setDecimals(Number(v))}>
-            <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {[0, 1, 2, 3, 4].map(n => (
-                <SelectItem key={n} value={String(n)}>{n} casas</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <label className="text-xs text-muted-foreground">Separador milhar</label>
-          <Select value={useThousands ? "yes" : "no"} onValueChange={v => setUseThousands(v === "yes")}>
-            <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="yes">1.234,56</SelectItem>
-              <SelectItem value="no">1234,56</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -216,7 +149,7 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
         <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center gap-2">
             <CalendarRange className="h-4 w-4 text-primary" />
-            YTD (acumulado até {ytd.lastIdx >= 0 ? MONTH_LABELS[ytd.lastIdx] : "—"})
+            Acumulado no ano (até {ytd.lastIdx >= 0 ? MONTH_LABELS[ytd.lastIdx] : "—"})
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -230,7 +163,7 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Variação YTD:</span>
+              <span className="text-xs text-muted-foreground">Variação do acumulado:</span>
               <TrendBadge value={ytd.change} />
             </div>
           </div>
@@ -296,16 +229,16 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
             <CardHeader className="pb-2">
               <CardTitle className="text-sm flex items-center justify-between">
                 <span>Escopo {p.scope}</span>
-                <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">YoY <TrendBadge value={p.yoyTotal} /></span>
+                <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">vs. {year - 1} <TrendBadge value={p.yoyTotal} /></span>
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-display font-bold">{p.totalCurr.toFixed(2)} <span className="text-xs text-muted-foreground font-normal">tCO₂e ({year})</span></div>
+              <div className="text-2xl font-display font-bold">{fmt(p.totalCurr)} <span className="text-xs text-muted-foreground font-normal">tCO₂e ({year})</span></div>
               <p className="text-xs text-muted-foreground mt-1">
-                {year - 1}: {p.totalPrev.toFixed(2)} tCO₂e
+                {year - 1}, mesmos meses: {fmt(p.totalPrev)} tCO₂e
               </p>
               <div className="mt-2 flex items-center gap-2 text-xs">
-                <span className="text-muted-foreground">MoM último mês:</span>
+                <span className="text-muted-foreground">vs. mês anterior:</span>
                 <TrendBadge value={p.momLast} />
                 {p.lastIdx >= 0 && <span className="text-muted-foreground">({MONTH_LABELS[p.lastIdx]})</span>}
               </div>
@@ -318,7 +251,7 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
         <Card key={p.scope}>
           <CardHeader>
             <CardTitle className="text-base font-display">
-              Escopo {p.scope} — MoM e YoY (tCO₂e)
+              Escopo {p.scope} — evolução mensal (tCO₂e)
             </CardTitle>
           </CardHeader>
           <CardContent className="h-72">
@@ -330,16 +263,16 @@ export default function MoMYoYCharts({ year, sources, entries }: Props) {
                 <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 12 }} unit="%" />
                 <Tooltip
                   formatter={(value: number, name: string) =>
-                    name === "MoM" || name === "YoY"
-                      ? [`${value.toFixed(1)}%`, name]
-                      : [`${value.toFixed(3)} tCO₂e`, name]
+                    name === "Mês anterior" || name === "Ano anterior"
+                      ? [`${fmt(value, 1)}%`, `Variação vs. ${name.toLowerCase()}`]
+                      : [formatTco2e(value), name]
                   }
                 />
                 <Legend />
                 <Bar yAxisId="left" dataKey={`${year - 1}`} fill="hsl(var(--muted-foreground))" opacity={0.4} />
                 <Bar yAxisId="left" dataKey={`${year}`} fill={`hsl(var(--scope${p.scope}))`} />
-                <Line yAxisId="right" type="monotone" dataKey="MoM" stroke="hsl(var(--accent-foreground))" strokeWidth={2} dot={{ r: 3 }} />
-                <Line yAxisId="right" type="monotone" dataKey="YoY" stroke="hsl(var(--destructive))" strokeWidth={2} strokeDasharray="4 4" dot={{ r: 3 }} />
+                <Line yAxisId="right" type="monotone" dataKey="Mês anterior" stroke="hsl(var(--accent-foreground))" strokeWidth={2} dot={{ r: 3 }} />
+                <Line yAxisId="right" type="monotone" dataKey="Ano anterior" stroke="hsl(var(--destructive))" strokeWidth={2} strokeDasharray="4 4" dot={{ r: 3 }} />
               </ComposedChart>
             </ResponsiveContainer>
           </CardContent>

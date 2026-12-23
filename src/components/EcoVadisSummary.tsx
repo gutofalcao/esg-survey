@@ -3,18 +3,18 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import {
   EmissionSource, ReductionAction, ReductionTarget,
-  getScopeTotal, getTotalEmissions, getVariation, YEARS,
+  getScopeTotal, getTotalEmissions, YEARS,
 } from "@/data/ghgData";
+import { TargetProgressList } from "@/components/ReductionTargets";
+import { hasScopeData, hasYearData, latestYearWithData } from "@/lib/inventoryYears";
+import { percentChange } from "@/lib/periodMath";
+import { productionTonnes, type ProductionLike } from "@/lib/targetProgress";
 import {
   TrendingDown, TrendingUp, Minus, Target, Leaf, Zap, Factory,
   CheckCircle2, Clock, AlertTriangle, BarChart3, Award, Shield,
 } from "lucide-react";
 
-interface ProductionRecord {
-  year: number;
-  volume: number;
-  unit: string;
-}
+type ProductionRecord = ProductionLike;
 
 interface Props {
   sources: EmissionSource[];
@@ -34,6 +34,14 @@ function TrendIcon({ value }: { value: number }) {
   if (value < -1) return <TrendingDown className="h-4 w-4 text-green-600" />;
   if (value > 1) return <TrendingUp className="h-4 w-4 text-red-500" />;
   return <Minus className="h-4 w-4 text-muted-foreground" />;
+}
+
+const signed = (value: number) => `${value > 0 ? "+" : ""}${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}`;
+const trendColor = (value: number) => value < 0 ? "text-green-600" : value > 0 ? "text-red-500" : "text-muted-foreground";
+
+function Variation({ value, reference }: { value: number | null; reference: number | null }) {
+  if (value === null || reference === null) return <span className="text-muted-foreground">Sem ano anterior comparável</span>;
+  return <><TrendIcon value={value} /><span className={trendColor(value)}>{signed(value)}% vs. {reference}</span></>;
 }
 
 function ScoreRing({ score, label, color }: { score: number; label: string; color: string }) {
@@ -61,23 +69,21 @@ function ScoreRing({ score, label, color }: { score: number; label: string; colo
 }
 
 export default function EcoVadisSummary({ sources, actions, targets, inventoryYears, baseYear, production, hasValidCertificate = false }: Props) {
-  const years = inventoryYears.length ? inventoryYears : [...YEARS];
-  const latestYear = years[years.length - 1];
-  const prevYear = years.length > 1 ? years[years.length - 2] : latestYear;
+  const years = (inventoryYears.length ? [...inventoryYears] : [...YEARS]).sort((a, b) => a - b);
+  const filledYears = years.filter(year => hasYearData(sources, year));
+  const latestYear = latestYearWithData(sources, years) ?? years[years.length - 1];
+  const prevYear = filledYears.filter(year => year < latestYear).pop() ?? null;
 
   const totalLatest = getTotalEmissions(sources, latestYear);
-  const totalPrev = getTotalEmissions(sources, prevYear);
   const totalBase = getTotalEmissions(sources, baseYear);
-  const variationYoY = totalPrev ? getVariation(totalLatest, totalPrev) : 0;
-  const variationBase = totalBase ? getVariation(totalLatest, totalBase) : 0;
+  const variationYoY = prevYear === null ? null : percentChange(totalLatest, getTotalEmissions(sources, prevYear));
+  const variationBase = hasYearData(sources, baseYear) && latestYear !== baseYear ? percentChange(totalLatest, totalBase) : null;
 
-  // Production / Intensity
-  const prodByYear = Object.fromEntries(production.map(p => [p.year, p.volume]));
-  const volLatest = prodByYear[latestYear] || 0;
-  const volPrev = prodByYear[prevYear] || 0;
-  const intLatest = volLatest > 0 ? totalLatest / volLatest : 0;
-  const intPrev = volPrev > 0 ? totalPrev / volPrev : 0;
-  const intVariation = intPrev > 0 ? getVariation(intLatest, intPrev) : 0;
+  // Produção e intensidade
+  const intensityOf = (year: number) => { const volume = productionTonnes(production, year); return volume === null ? null : getTotalEmissions(sources, year) / volume; };
+  const intLatest = intensityOf(latestYear);
+  const intPrev = prevYear === null ? null : intensityOf(prevYear);
+  const intVariation = intLatest === null || intPrev === null ? null : percentChange(intLatest, intPrev);
 
   // Actions KPIs
   const totalActions = actions.length;
@@ -88,36 +94,25 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
   const achievedReduction = actions.filter(a => a.status === "concluída").reduce((s, a) => s + a.estimatedReduction, 0);
   const totalInvestment = actions.reduce((s, a) => s + a.investmentBRL, 0);
 
-  // Targets progress
-  const targetProgress = targets.map(t => {
-    const baseEmission = getScopeTotal(sources, t.scope as 1 | 2 | 3, t.baseYear);
-    const currentEmission = getScopeTotal(sources, t.scope as 1 | 2 | 3, latestYear);
-    const targetEmission = baseEmission * (1 - t.reductionPercent / 100);
-    const neededReduction = baseEmission - targetEmission;
-    const actualReduction = baseEmission - currentEmission;
-    const progress = neededReduction > 0 ? Math.min(100, (actualReduction / neededReduction) * 100) : 0;
-    return { ...t, baseEmission, currentEmission, targetEmission, progress };
-  });
-
-  // Scoring heuristic for EcoVadis readiness
-  const hasScope1 = sources.some(s => s.scope === 1);
-  const hasScope2 = sources.some(s => s.scope === 2);
-  const hasScope3 = sources.some(s => s.scope === 3);
+  // Lista de conferência própria do aplicativo: não reproduz a pontuação da EcoVadis.
+  const hasScope1 = getScopeTotal(sources, 1, latestYear) > 0;
+  const hasScope2 = getScopeTotal(sources, 2, latestYear) > 0;
+  const hasScope3 = getScopeTotal(sources, 3, latestYear) > 0;
   const hasTargets = targets.length > 0;
   const hasActions = actions.length > 0;
-  const hasIntensity = volLatest > 0;
+  const hasIntensity = intLatest !== null;
   const scopeCoverage = [hasScope1, hasScope2, hasScope3].filter(Boolean).length;
 
   const readinessItems = [
     { label: "Escopo 1 reportado", ok: hasScope1 },
     { label: "Escopo 2 reportado", ok: hasScope2 },
     { label: "Escopo 3 reportado", ok: hasScope3 },
-    { label: "Metas de reducao definidas", ok: hasTargets },
-    { label: "Plano de acoes cadastrado", ok: hasActions },
+    { label: "Metas de redução definidas", ok: hasTargets },
+    { label: "Plano de ações cadastrado", ok: hasActions },
     { label: "Indicadores de intensidade", ok: hasIntensity },
-    { label: "Acoes concluidas", ok: completed > 0 },
-    { label: "Multiplos anos de inventario", ok: years.length >= 2 },
-    { label: "Verificacao de terceira parte", ok: hasValidCertificate },
+    { label: "Ações concluídas", ok: completed > 0 },
+    { label: "Dois ou mais anos com inventário", ok: filledYears.length >= 2 },
+    { label: "Verificação de terceira parte válida", ok: hasValidCertificate },
   ];
   const readinessScore = (readinessItems.filter(i => i.ok).length / readinessItems.length) * 100;
 
@@ -130,7 +125,7 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
         </div>
         <div>
           <h2 className="text-lg font-display font-bold">Resumo Executivo EcoVadis</h2>
-          <p className="text-xs text-muted-foreground">KPIs principais para a avaliacao de sustentabilidade</p>
+          <p className="text-xs text-muted-foreground">KPIs principais para apoiar a avaliação de sustentabilidade</p>
         </div>
       </div>
 
@@ -139,15 +134,15 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
         <CardHeader className="pb-3">
           <CardTitle className="text-sm flex items-center gap-2">
             <Shield className="h-4 w-4 text-emerald-600" />
-            Nivel de Prontidao EcoVadis
+            Lista de conferência EcoVadis
           </CardTitle>
-          <CardDescription>Cobertura dos criterios ambientais avaliados pela plataforma</CardDescription>
+          <CardDescription>Itens de carbono e clima já preenchidos. É um apoio interno: não é a nota nem o critério oficial da EcoVadis.</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col sm:flex-row gap-6 items-start sm:items-center">
             <ScoreRing
               score={readinessScore}
-              label="Prontidao Geral"
+              label="Itens preenchidos"
               color={readinessScore >= 75 ? "hsl(142,71%,45%)" : readinessScore >= 50 ? "hsl(45,93%,47%)" : "hsl(0,84%,60%)"}
             />
             <div className="flex-1 grid grid-cols-2 gap-2">
@@ -169,16 +164,13 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
         <Card>
           <CardContent className="pt-5">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-muted-foreground font-medium">Emissoes Totais ({latestYear})</span>
+              <span className="text-xs text-muted-foreground font-medium">Emissões totais ({latestYear})</span>
               <Leaf className="h-4 w-4 text-emerald-600" />
             </div>
             <p className="text-2xl font-bold">{fmt(totalLatest)}</p>
-            <p className="text-xs text-muted-foreground">tCO2e</p>
+            <p className="text-xs text-muted-foreground">tCO₂e</p>
             <div className="flex items-center gap-1 mt-2 text-xs">
-              <TrendIcon value={variationYoY} />
-              <span className={variationYoY < 0 ? "text-green-600" : variationYoY > 0 ? "text-red-500" : "text-muted-foreground"}>
-                {variationYoY > 0 ? "+" : ""}{variationYoY.toFixed(1)}% vs. {prevYear}
-              </span>
+              <Variation value={variationYoY} reference={prevYear} />
             </div>
           </CardContent>
         </Card>
@@ -186,18 +178,17 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
         <Card>
           <CardContent className="pt-5">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-muted-foreground font-medium">Variacao vs. Ano-base ({baseYear})</span>
+              <span className="text-xs text-muted-foreground font-medium">Variação vs. ano base ({baseYear})</span>
               <Target className="h-4 w-4 text-blue-600" />
             </div>
-            <p className="text-2xl font-bold">{variationBase > 0 ? "+" : ""}{variationBase.toFixed(1)}%</p>
+            <p className="text-2xl font-bold">{variationBase === null ? "—" : `${signed(variationBase)}%`}</p>
             <p className="text-xs text-muted-foreground">
-              {fmt(totalBase)} → {fmt(totalLatest)} tCO2e
+              {fmt(totalBase)} → {fmt(totalLatest)} tCO₂e
             </p>
             <div className="flex items-center gap-1 mt-2 text-xs">
-              <TrendIcon value={variationBase} />
-              <span className={variationBase < 0 ? "text-green-600" : variationBase > 0 ? "text-red-500" : "text-muted-foreground"}>
-                {variationBase < 0 ? "Reducao absoluta" : variationBase > 0 ? "Aumento absoluto" : "Estavel"}
-              </span>
+              {variationBase === null
+                ? <span className="text-muted-foreground">Sem dois anos com dados para comparar</span>
+                : <><TrendIcon value={variationBase} /><span className={trendColor(variationBase)}>{variationBase < 0 ? "Redução absoluta" : variationBase > 0 ? "Aumento absoluto" : "Estável"}</span></>}
             </div>
           </CardContent>
         </Card>
@@ -208,21 +199,18 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
               <span className="text-xs text-muted-foreground font-medium">Intensidade ({latestYear})</span>
               <BarChart3 className="h-4 w-4 text-purple-600" />
             </div>
-            {volLatest > 0 ? (
+            {intLatest !== null ? (
               <>
-                <p className="text-2xl font-bold">{intLatest.toFixed(4)}</p>
-                <p className="text-xs text-muted-foreground">tCO2e / t produzida</p>
+                <p className="text-2xl font-bold">{intLatest.toLocaleString("pt-BR", { maximumFractionDigits: 4 })}</p>
+                <p className="text-xs text-muted-foreground">tCO₂e / t produzida</p>
                 <div className="flex items-center gap-1 mt-2 text-xs">
-                  <TrendIcon value={intVariation} />
-                  <span className={intVariation < 0 ? "text-green-600" : intVariation > 0 ? "text-red-500" : "text-muted-foreground"}>
-                    {intVariation > 0 ? "+" : ""}{intVariation.toFixed(1)}% vs. {prevYear}
-                  </span>
+                  <Variation value={intVariation} reference={prevYear} />
                 </div>
               </>
             ) : (
               <>
                 <p className="text-lg text-muted-foreground">—</p>
-                <p className="text-xs text-muted-foreground">Cadastre dados de producao</p>
+                <p className="text-xs text-muted-foreground">Cadastre dados de produção</p>
               </>
             )}
           </CardContent>
@@ -240,7 +228,7 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
               {[1, 2, 3].map(s => (
                 <Badge
                   key={s}
-                  variant={sources.some(src => src.scope === s) ? "default" : "outline"}
+                  variant={getScopeTotal(sources, s as 1 | 2 | 3, latestYear) > 0 ? "default" : "outline"}
                   className="text-[10px] px-1.5 py-0"
                 >
                   E{s}
@@ -254,25 +242,22 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
       {/* Emissions by scope breakdown */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Emissoes por Escopo ({latestYear})</CardTitle>
+          <CardTitle className="text-sm">Emissões por escopo ({latestYear})</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="space-y-3">
             {([1, 2, 3] as const).map(scope => {
               const val = getScopeTotal(sources, scope, latestYear);
               const pct = totalLatest > 0 ? (val / totalLatest) * 100 : 0;
-              const prev = getScopeTotal(sources, scope, prevYear);
-              const variation = prev > 0 ? getVariation(val, prev) : 0;
-              const colors = { 1: "bg-red-500", 2: "bg-blue-500", 3: "bg-amber-500" };
+              const variation = prevYear === null || !hasScopeData(sources, scope, latestYear) ? null : percentChange(val, getScopeTotal(sources, scope, prevYear));
+              const colors = { 1: "bg-scope1", 2: "bg-scope2", 3: "bg-scope3" };
               return (
                 <div key={scope} className="space-y-1">
                   <div className="flex justify-between text-xs">
                     <span className="font-medium">Escopo {scope}</span>
                     <span className="text-muted-foreground">
-                      {fmt(val)} tCO2e ({pct.toFixed(1)}%)
-                      <span className={`ml-2 ${variation < 0 ? "text-green-600" : variation > 0 ? "text-red-500" : ""}`}>
-                        {variation > 0 ? "+" : ""}{variation.toFixed(1)}%
-                      </span>
+                      {fmt(val)} tCO₂e ({pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)
+                      {variation !== null && <span className={`ml-2 ${trendColor(variation)}`}>{signed(variation)}%</span>}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-muted overflow-hidden">
@@ -286,35 +271,16 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
       </Card>
 
       {/* Targets Progress */}
-      {targetProgress.length > 0 && (
+      {targets.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm flex items-center gap-2">
               <Target className="h-4 w-4" />
-              Progresso das Metas de Reducao
+              Progresso das metas de redução
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {targetProgress.map((t, i) => (
-                <div key={i} className="space-y-2">
-                  <div className="flex justify-between text-xs">
-                    <span className="font-medium">
-                      Escopo {t.scope} — Meta {t.reductionPercent}% ({t.type}) ate {t.targetYear}
-                    </span>
-                    <span className={t.progress >= 100 ? "text-green-600 font-bold" : "text-muted-foreground"}>
-                      {t.progress.toFixed(0)}%
-                    </span>
-                  </div>
-                  <Progress value={t.progress} className="h-2" />
-                  <div className="flex justify-between text-[10px] text-muted-foreground">
-                    <span>Base: {fmt(t.baseEmission)} tCO2e ({t.baseYear})</span>
-                    <span>Atual: {fmt(t.currentEmission)} tCO2e</span>
-                    <span>Meta: {fmt(t.targetEmission)} tCO2e</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <TargetProgressList targets={targets} sources={sources} production={production} years={years} />
           </CardContent>
         </Card>
       )}
@@ -325,7 +291,7 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
           <CardHeader className="pb-3">
             <CardTitle className="text-sm flex items-center gap-2">
               <Zap className="h-4 w-4" />
-              Plano de Acoes de Reducao
+              Plano de ações de redução
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -335,7 +301,7 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
                   <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
                   <span className="text-lg font-bold">{completed}</span>
                 </div>
-                <span className="text-[10px] text-muted-foreground">Concluidas</span>
+                <span className="text-[10px] text-muted-foreground">Concluídas</span>
               </div>
               <div>
                 <div className="flex items-center justify-center gap-1 mb-1">
@@ -356,7 +322,7 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
               <Progress value={(completed / totalActions) * 100} className="h-2" />
             )}
             <p className="text-xs text-muted-foreground">
-              {completed}/{totalActions} acoes concluidas
+              {completed}/{totalActions} ações concluídas
             </p>
           </CardContent>
         </Card>
@@ -365,20 +331,20 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
           <CardHeader className="pb-3">
             <CardTitle className="text-sm flex items-center gap-2">
               <TrendingDown className="h-4 w-4" />
-              Impacto das Acoes
+              Impacto das ações
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <p className="text-xs text-muted-foreground mb-1">Reducao Estimada Total</p>
+                <p className="text-xs text-muted-foreground mb-1">Redução estimada total</p>
                 <p className="text-lg font-bold">{fmt(totalEstReduction)}</p>
-                <p className="text-[10px] text-muted-foreground">tCO2e</p>
+                <p className="text-[10px] text-muted-foreground">tCO₂e</p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground mb-1">Ja Alcancada</p>
+                <p className="text-xs text-muted-foreground mb-1">Estimativa das ações concluídas</p>
                 <p className="text-lg font-bold text-green-600">{fmt(achievedReduction)}</p>
-                <p className="text-[10px] text-muted-foreground">tCO2e (acoes concluidas)</p>
+                <p className="text-[10px] text-muted-foreground">tCO₂e</p>
               </div>
             </div>
             <div>
@@ -391,8 +357,8 @@ export default function EcoVadisSummary({ sources, actions, targets, inventoryYe
 
       {/* Footer note */}
       <p className="text-xs text-muted-foreground italic">
-        Este resumo apresenta os KPIs criticos avaliados pelo EcoVadis nos criterios de Meio Ambiente — Carbono e Clima.
-        Exporte o PDF completo para submissao na plataforma EcoVadis, incluindo a Declaracao de Conformidade.
+        Este resumo reúne indicadores de carbono e clima úteis para responder ao questionário da EcoVadis.
+        Exporte o PDF para anexar como evidência; a avaliação e a nota são sempre da EcoVadis.
       </p>
     </div>
   );

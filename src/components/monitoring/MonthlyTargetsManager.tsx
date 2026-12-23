@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -7,7 +8,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Target, Save, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { MONTH_LABELS, MonthlyTarget, PeriodEntry } from "@/hooks/usePeriodMonitoring";
+import { useOrganization } from "@/contexts/OrganizationContext";
+import type { EmissionSource } from "@/data/ghgData";
+import { MONTH_LABELS, type MonthlyTarget, type PeriodEntry } from "@/hooks/usePeriodMonitoring";
+import { countedEntries, monthlyTonnes } from "@/lib/periodMath";
 
 type ScopeKey = "all" | "1" | "2" | "3";
 
@@ -15,33 +19,16 @@ interface Props {
   year: number;
   targets: MonthlyTarget[];
   entries: PeriodEntry[];
-  onUpsertTarget: (month: number, scope: number | null, target_tco2e: number) => Promise<void>;
+  sources: EmissionSource[];
+  onSave: (scope: number | null, values: { month: number; target_tco2e: number }[]) => Promise<boolean>;
 }
 
-function realizedByMonth(entries: PeriodEntry[], scope: ScopeKey, sourcesScopeMap: Map<string, number>) {
-  const arr = Array(12).fill(0);
-  entries.forEach(e => {
-    const sScope = sourcesScopeMap.get(e.source_id);
-    if (scope !== "all" && sScope !== Number(scope)) return;
-    const t = e.emission_kgco2e / 1000;
-    if (e.period_type === "monthly") arr[e.period_index - 1] += t;
-    else if (e.period_type === "quarterly") {
-      const start = (e.period_index - 1) * 3;
-      for (let i = 0; i < 3; i++) arr[start + i] += t / 3;
-    } else {
-      for (let i = 0; i < 12; i++) arr[i] += t / 12;
-    }
-  });
-  return arr;
-}
+const fmt = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+const ALL_MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
-export default function MonthlyTargetsManager({
-  year,
-  targets,
-  entries,
-  onUpsertTarget,
-  sourcesScopeMap,
-}: Props & { sourcesScopeMap: Map<string, number> }) {
+export default function MonthlyTargetsManager({ year, targets, entries, sources, onSave }: Props) {
+  const { canWrite } = useOrganization();
+  const [saving, setSaving] = useState(false);
   const [scope, setScope] = useState<ScopeKey>("all");
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [bulkValue, setBulkValue] = useState("");
@@ -55,62 +42,42 @@ export default function MonthlyTargetsManager({
     return map;
   }, [targets, scopeNum]);
 
-  const realized = useMemo(
-    () => realizedByMonth(entries, scope, sourcesScopeMap),
-    [entries, scope, sourcesScopeMap]
-  );
+  const realized = useMemo(() => {
+    const ids = new Set(sources.filter(s => scopeNum === null || s.scope === scopeNum).map(s => s.id));
+    return monthlyTonnes(countedEntries(entries, sources).filter(e => ids.has(e.source_id)));
+  }, [entries, sources, scopeNum]);
 
   const overBudgetMonths = realized
     .map((v, i) => ({ month: i + 1, realized: v, target: targetByMonth.get(i + 1)?.target_tco2e ?? 0 }))
     .filter(d => d.target > 0 && d.realized > d.target);
 
-  const handleSave = async (month: number) => {
-    const raw = drafts[month] ?? targetByMonth.get(month)?.target_tco2e?.toString() ?? "";
-    const v = parseFloat(raw);
-    if (isNaN(v) || v < 0) {
-      toast({ title: "Informe um valor válido", variant: "destructive" });
-      return;
-    }
-    await onUpsertTarget(month, scopeNum, v);
-    const realizedV = realized[month - 1];
-    if (v > 0 && realizedV > v) {
-      toast({
-        title: `⚠️ ${MONTH_LABELS[month - 1]} acima da meta`,
-        description: `Realizado ${realizedV.toFixed(2)} tCO₂e excede meta ${v.toFixed(2)} tCO₂e (+${(((realizedV - v) / v) * 100).toFixed(1)}%)`,
-        variant: "destructive",
-      });
-    } else {
-      toast({ title: `Meta de ${MONTH_LABELS[month - 1]} ${year} salva` });
-    }
+  const save = async (values: { month: number; target_tco2e: number }[], success: string) => {
+    setSaving(true);
+    const saved = await onSave(scopeNum, values);
+    setSaving(false);
+    if (!saved) return;
+    toast({ title: success });
+    setDrafts(previous => Object.fromEntries(Object.entries(previous).filter(([month]) => !values.some(v => v.month === Number(month)))));
+    setBulkValue("");
   };
 
-  const handleBulkApply = async () => {
-    const v = parseFloat(bulkValue);
-    if (isNaN(v) || v < 0) {
-      toast({ title: "Informe um valor válido para distribuir", variant: "destructive" });
+  const handleSave = (month: number) => {
+    const value = Number(drafts[month] ?? targetByMonth.get(month)?.target_tco2e ?? NaN);
+    if (drafts[month] === "" || !Number.isFinite(value) || value < 0) {
+      toast({ title: "Informe um valor igual ou maior que zero", description: "Use 0 para deixar o mês sem meta.", variant: "destructive" });
       return;
     }
-    for (let m = 1; m <= 12; m++) {
-      await onUpsertTarget(m, scopeNum, v);
-    }
-    toast({ title: `Meta de ${v.toFixed(2)} tCO₂e/mês aplicada aos 12 meses` });
-    setBulkValue("");
-    setDrafts({});
+    save([{ month, target_tco2e: value }], `Meta de ${MONTH_LABELS[month - 1]} ${year} salva`);
   };
 
-  const handleAnnualSplit = async () => {
-    const v = parseFloat(bulkValue);
-    if (isNaN(v) || v <= 0) {
-      toast({ title: "Informe a meta anual em tCO₂e", variant: "destructive" });
+  const handleBulk = (split: boolean) => {
+    const value = Number(bulkValue);
+    if (bulkValue.trim() === "" || !Number.isFinite(value) || value <= 0) {
+      toast({ title: "Informe um valor maior que zero em tCO₂e", variant: "destructive" });
       return;
     }
-    const monthly = v / 12;
-    for (let m = 1; m <= 12; m++) {
-      await onUpsertTarget(m, scopeNum, monthly);
-    }
-    toast({ title: `Meta anual de ${v.toFixed(2)} tCO₂e dividida em 12 meses (${monthly.toFixed(2)}/mês)` });
-    setBulkValue("");
-    setDrafts({});
+    const monthly = split ? value / 12 : value;
+    save(ALL_MONTHS.map(month => ({ month, target_tco2e: monthly })), `Meta de ${fmt(monthly)} tCO₂e por mês aplicada aos 12 meses`);
   };
 
   return (
@@ -127,9 +94,9 @@ export default function MonthlyTargetsManager({
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-end gap-3">
           <div>
-            <label className="text-xs text-muted-foreground">Escopo</label>
+            <Label htmlFor="budget-scope" className="text-xs text-muted-foreground">Escopo</Label>
             <Select value={scope} onValueChange={v => { setScope(v as ScopeKey); setDrafts({}); }}>
-              <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="budget-scope" className="w-40"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Total (todos)</SelectItem>
                 <SelectItem value="1">Escopo 1</SelectItem>
@@ -138,18 +105,14 @@ export default function MonthlyTargetsManager({
               </SelectContent>
             </Select>
           </div>
-          <div className="flex-1 min-w-[200px]">
-            <label className="text-xs text-muted-foreground">Aplicar valor em massa (tCO₂e)</label>
-            <Input type="number" step="any" min={0} value={bulkValue}
-              onChange={e => setBulkValue(e.target.value)}
-              placeholder="Ex: 100" />
-          </div>
-          <Button variant="outline" onClick={handleBulkApply} className="gap-2">
-            <Save className="h-4 w-4" /> Igual nos 12 meses
-          </Button>
-          <Button variant="outline" onClick={handleAnnualSplit} className="gap-2">
-            <Save className="h-4 w-4" /> Dividir meta anual
-          </Button>
+          {canWrite && <>
+            <div className="flex-1 min-w-[200px]">
+              <Label htmlFor="budget-bulk" className="text-xs text-muted-foreground">Aplicar valor aos 12 meses (tCO₂e)</Label>
+              <Input id="budget-bulk" type="number" step="any" min={0} value={bulkValue} onChange={e => setBulkValue(e.target.value)} placeholder="Ex: 100" />
+            </div>
+            <Button variant="outline" disabled={saving} onClick={() => handleBulk(false)} className="gap-2"><Save className="h-4 w-4" /> Igual nos 12 meses</Button>
+            <Button variant="outline" disabled={saving} onClick={() => handleBulk(true)} className="gap-2"><Save className="h-4 w-4" /> Dividir meta anual</Button>
+          </>}
         </div>
 
         {overBudgetMonths.length > 0 && (
@@ -161,7 +124,7 @@ export default function MonthlyTargetsManager({
               </div>
               <div className="text-xs text-muted-foreground">
                 {overBudgetMonths.map(o =>
-                  `${MONTH_LABELS[o.month - 1]} (${o.realized.toFixed(1)} > ${o.target.toFixed(1)})`
+                  `${MONTH_LABELS[o.month - 1]} (${fmt(o.realized)} > ${fmt(o.target)})`
                 ).join(" · ")}
               </div>
             </div>
@@ -180,7 +143,7 @@ export default function MonthlyTargetsManager({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {Array.from({ length: 12 }, (_, i) => i + 1).map(month => {
+            {ALL_MONTHS.map(month => {
               const t = targetByMonth.get(month);
               const targetV = t?.target_tco2e ?? 0;
               const realizedV = realized[month - 1];
@@ -191,12 +154,12 @@ export default function MonthlyTargetsManager({
                 <TableRow key={month}>
                   <TableCell className="font-medium">{MONTH_LABELS[month - 1]}</TableCell>
                   <TableCell>
-                    <Input type="number" step="any" min={0}
+                    <Input type="number" step="any" min={0} disabled={!canWrite} aria-label={`Meta de ${MONTH_LABELS[month - 1]}`}
                       value={draft}
                       onChange={e => setDrafts(p => ({ ...p, [month]: e.target.value }))}
                       placeholder="—" className="max-w-[140px]" />
                   </TableCell>
-                  <TableCell className="text-sm">{realizedV.toFixed(2)}</TableCell>
+                  <TableCell className="text-sm">{fmt(realizedV)}</TableCell>
                   <TableCell className="text-sm">
                     {variance === null ? (
                       <span className="text-muted-foreground">—</span>
@@ -220,9 +183,9 @@ export default function MonthlyTargetsManager({
                     )}
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button size="icon" variant="ghost" onClick={() => handleSave(month)} title="Salvar">
+                    {canWrite && <Button size="icon" variant="ghost" disabled={saving} onClick={() => handleSave(month)} title="Salvar" aria-label={`Salvar meta de ${MONTH_LABELS[month - 1]}`}>
                       <Save className="h-4 w-4" />
-                    </Button>
+                    </Button>}
                   </TableCell>
                 </TableRow>
               );
