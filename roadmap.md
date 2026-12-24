@@ -1,4 +1,6 @@
 # Recomendações de redução por IA
+- [x] Criar módulos isolados de reserva/finalização de cota e compactação pura do inventário, com testes.
+- [ ] Compatibilizar as chamadas de cálculo do index.ts editado manualmente com contracts.ts (fora do pedido de criar os dois módulos).
 - [x] Integrar análise segura do inventário por organização pelo AI Gateway.
 - [x] Adicionar descrição da meta, seleção de ano e ações priorizadas em Metas & Ações.
 - [x] Testar regras e verificar o fluxo autenticado no navegador.
