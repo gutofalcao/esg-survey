@@ -1,126 +1,332 @@
-/** Pure inventory compaction: no network, persistence, emission recalculation or AI calls. */
+// supabase/functions/recommend-reductions/compactPayload.ts
+
+export interface YearRecord {
+  activity?: number | null;
+  emission?: number | null;
+  emissionFactor?: number | null;
+  marketEmissionFactor?: number | null;
+  marketEmission?: number | null;
+  marketInstrument?: string | null;
+}
+
 export interface EmissionSourceRow {
-  id?: string;
+  id: string;
   scope: number;
   category_id: string;
   source: string;
   gas: string;
-  input_unit?: string;
-  is_biomass: boolean;
-  years: unknown;
+  input_unit: string | null;
+  is_biomass: boolean | null;
+  years: Record<string, YearRecord> | null;
 }
 
-interface CompactInput {
-  goal: string;
-  organization: {
-    name: string;
-    sector: string;
-    baseYear: number;
-    inventoryYears: number[];
-    consolidationApproach: string;
+export interface CategorySummary {
+  scope: number;
+  categoryId: string;
+  sourceCount: number;
+  gases: string[];
+  emissionsByYear: Record<string, number>;
+  marketEmissionsByYear?: Record<string, number>;
+  biogenicByYear?: Record<string, number>;
+  totalEmission: number;
+  sharePercent: number;
+  hasMarketInstruments: boolean;
+}
+
+export interface TopSourceSummary {
+  scope: number;
+  categoryId: string;
+  source: string;
+  gas: string;
+  unit: string | null;
+  isBiomass: boolean;
+  latestYear: string | null;
+  latestEmission: number;
+  totalEmission: number;
+  hasMarketInstrument: boolean;
+}
+
+export interface CompactedInventory {
+  meta: {
+    totalActiveSources: number;
+    categoryCount: number;
+    topSourcesIncluded: number;
+    yearsCovered: string[];
   };
-  baseline: unknown;
-  annualTotals: unknown;
-  scenarioBaseline: unknown;
-  sources: EmissionSourceRow[];
-  targets: unknown[];
-  actions: unknown[];
-  productionData: unknown[];
-  maxChars: number;
+  /** Lista completa de pares válidos (nunca podada) para guiar e validar a resposta da IA */
+  validScopeCategories: Array<{ scope: number; categoryId: string }>;
+  categorySummaries: CategorySummary[];
+  topSources: TopSourceSummary[];
 }
 
 export class PromptPayloadTooLargeError extends Error {
-  constructor() {
-    super("O resumo obrigatório do inventário excede o limite do payload.");
+  constructor(
+    public readonly charLength: number,
+    public readonly maxChars: number,
+  ) {
+    super(`Payload compactado (${charLength} chars) excede o limite de ${maxChars} chars.`);
     this.name = "PromptPayloadTooLargeError";
   }
 }
 
-function record(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown> : {};
+const DEFAULT_MAX_PROMPT_CHARS = 45_000;
+
+function round3(value: number): number {
+  return Math.round(value * 1000) / 1000;
 }
 
-function finite(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+function safeNumber(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-function text(value: unknown, length = 240): string | undefined {
-  return typeof value === "string" ? value.slice(0, length) : undefined;
+function truncateText(text: string | null | undefined, maxLen: number): string {
+  if (!text) return "";
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length <= maxLen ? clean : `${clean.slice(0, maxLen - 1)}…`;
 }
 
-/** Return valid JSON under the cap, or reject; never truncate serialized JSON. */
-export function buildBoundedPromptJson(input: CompactInput) {
-  if (!Number.isSafeInteger(input.maxChars) || input.maxChars <= 0) throw new PromptPayloadTooLargeError();
-  const validPairs = new Map<string, { scope: number; categoryId: string }>();
-  const groups = new Map<string, {
-    scope: number; categoryId: string; gas: string; biogenic: boolean;
-    sourceCount: number; years: Record<string, { emission: number; reportedSources: number; missingSources: number }>;
-  }>();
-  const selectedYears = [...new Set(input.organization.inventoryYears)].sort((a, b) => a - b);
-  for (const source of input.sources) {
-    if (!source.is_biomass && [1, 2, 3].includes(source.scope))
-      validPairs.set(`${source.scope}:${source.category_id}`, { scope: source.scope, categoryId: source.category_id });
-    const key = JSON.stringify([source.scope, source.category_id, source.gas, source.is_biomass]);
-    const group = groups.get(key) ?? {
-      scope: source.scope, categoryId: source.category_id, gas: source.gas, biogenic: source.is_biomass,
-      sourceCount: 0, years: {},
-    };
-    group.sourceCount++;
-    for (const year of selectedYears) {
-      const totals = group.years[year] ?? { emission: 0, reportedSources: 0, missingSources: 0 };
-      const emission = finite(record(record(source.years)[year]).emission);
-      if (emission === undefined) totals.missingSources++;
-      else { totals.emission += emission; totals.reportedSources++; }
-      group.years[year] = totals;
+/**
+ * Compacta até 500 linhas de emission_sources em resumos agregados por (scope, category_id)
+ * + os maiores emissores individuais, mantendo CO₂ biogênico fora dos totais de escopo.
+ */
+export function compactEmissionSources(
+  sources: EmissionSourceRow[],
+  options: { maxTopSources?: number } = {},
+): CompactedInventory {
+  const maxTopSources = options.maxTopSources ?? 20;
+
+  type Acc = {
+    scope: number;
+    categoryId: string;
+    sourceCount: number;
+    gases: Set<string>;
+    emissionsByYear: Record<string, number>;
+    marketEmissionsByYear: Record<string, number>;
+    biogenicByYear: Record<string, number>;
+    totalEmission: number;
+    hasMarketData: boolean;
+    hasBiogenicData: boolean;
+    hasMarketInstruments: boolean;
+  };
+
+  const categoryMap = new Map<string, Acc>();
+  const allYears = new Set<string>();
+  const rankedSources: TopSourceSummary[] = [];
+  let grandTotalEmission = 0;
+
+  for (const row of sources) {
+    const key = `${row.scope}::${row.category_id}`;
+    let acc = categoryMap.get(key);
+    if (!acc) {
+      acc = {
+        scope: row.scope,
+        categoryId: row.category_id,
+        sourceCount: 0,
+        gases: new Set<string>(),
+        emissionsByYear: {},
+        marketEmissionsByYear: {},
+        biogenicByYear: {},
+        totalEmission: 0,
+        hasMarketData: false,
+        hasBiogenicData: false,
+        hasMarketInstruments: false,
+      };
+      categoryMap.set(key, acc);
     }
-    groups.set(key, group);
+
+    acc.sourceCount += 1;
+    if (row.gas) acc.gases.add(row.gas);
+
+    const isBiogenicCo2 = Boolean(row.is_biomass) && row.gas?.toUpperCase() === "CO2";
+    const yearsObj = row.years ?? {};
+    let sourceTotal = 0;
+    let latestYear: string | null = null;
+    let latestEmission = 0;
+    let sourceHasInstrument = false;
+
+    for (const [yearKey, entry] of Object.entries(yearsObj)) {
+      if (!entry || typeof entry !== "object") continue;
+      allYears.add(yearKey);
+
+      const emission = safeNumber(entry.emission);
+      const marketEmission = safeNumber(entry.marketEmission);
+
+      if (entry.marketInstrument && entry.marketInstrument.trim().length > 0) {
+        sourceHasInstrument = true;
+        acc.hasMarketInstruments = true;
+      }
+
+      if (isBiogenicCo2) {
+        if (emission > 0) {
+          acc.biogenicByYear[yearKey] = (acc.biogenicByYear[yearKey] ?? 0) + emission;
+          acc.hasBiogenicData = true;
+        }
+      } else {
+        if (emission > 0) {
+          acc.emissionsByYear[yearKey] = (acc.emissionsByYear[yearKey] ?? 0) + emission;
+          acc.totalEmission += emission;
+          grandTotalEmission += emission;
+          sourceTotal += emission;
+        }
+        if (entry.marketEmission !== undefined && entry.marketEmission !== null) {
+          acc.marketEmissionsByYear[yearKey] = (acc.marketEmissionsByYear[yearKey] ?? 0) + marketEmission;
+          acc.hasMarketData = true;
+        }
+      }
+
+      if (latestYear === null || yearKey > latestYear) {
+        latestYear = yearKey;
+        latestEmission = emission;
+      }
+    }
+
+    if (sourceTotal > 0 || (isBiogenicCo2 && latestEmission > 0)) {
+      rankedSources.push({
+        scope: row.scope,
+        categoryId: row.category_id,
+        source: truncateText(row.source, 80),
+        gas: row.gas,
+        unit: row.input_unit,
+        isBiomass: isBiogenicCo2,
+        latestYear,
+        latestEmission: round3(latestEmission),
+        totalEmission: round3(sourceTotal),
+        hasMarketInstrument: sourceHasInstrument,
+      });
+    }
   }
-  const validScopeCategories = [...validPairs.values()].sort((a, b) => a.scope - b.scope || a.categoryId.localeCompare(b.categoryId));
-  const sourceDetails = input.sources.map(source => ({
-    scope: source.scope, categoryId: source.category_id, name: text(source.source),
-    gas: source.gas, unit: text(source.input_unit, 60), biogenic: source.is_biomass,
-    years: Object.fromEntries(selectedYears.map(year => {
-      const entry = record(record(source.years)[year]);
-      return [year, {
-        activityData: finite(entry.activityData), emission: finite(entry.emission),
-        emissionFactor: finite(entry.emissionFactor), marketEmission: finite(entry.marketEmission),
-        marketEmissionFactor: finite(entry.marketEmissionFactor), marketInstrument: text(entry.marketInstrument),
-      }];
-    })),
+
+  const roundRecord = (rec: Record<string, number>): Record<string, number> =>
+    Object.fromEntries(
+      Object.entries(rec)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => [k, round3(v)]),
+    );
+
+  const categorySummaries: CategorySummary[] = Array.from(categoryMap.values())
+    .map((acc) => {
+      const summary: CategorySummary = {
+        scope: acc.scope,
+        categoryId: acc.categoryId,
+        sourceCount: acc.sourceCount,
+        gases: Array.from(acc.gases).sort(),
+        emissionsByYear: roundRecord(acc.emissionsByYear),
+        totalEmission: round3(acc.totalEmission),
+        sharePercent: grandTotalEmission > 0 ? round3((acc.totalEmission / grandTotalEmission) * 100) : 0,
+        hasMarketInstruments: acc.hasMarketInstruments,
+      };
+      if (acc.hasMarketData) {
+        summary.marketEmissionsByYear = roundRecord(acc.marketEmissionsByYear);
+      }
+      if (acc.hasBiogenicData) {
+        summary.biogenicByYear = roundRecord(acc.biogenicByYear);
+      }
+      return summary;
+    })
+    .sort((a, b) => b.totalEmission - a.totalEmission);
+
+  const validScopeCategories = categorySummaries.map(({ scope, categoryId }) => ({
+    scope,
+    categoryId,
   }));
-  const pick = (value: unknown, keys: string[]) => {
-    const item = record(value);
-    return Object.fromEntries(keys.map(key => [key, typeof item[key] === "string" ? text(item[key]) : finite(item[key])]));
-  };
-  const payload = {
-    goal: input.goal,
-    organization: input.organization,
-    baseline: input.baseline,
-    annualTotals: input.annualTotals,
-    scenarioBaseline: input.scenarioBaseline,
-    inventorySummary: {
-      unit: "tCO2e", scope2Method: "location-based",
-      biogenicSeparated: true, validScopeCategories,
-      sourceCount: input.sources.length,
-      groups: [...groups.values()].sort((a, b) => JSON.stringify([a.scope, a.categoryId, a.gas, a.biogenic]).localeCompare(JSON.stringify([b.scope, b.categoryId, b.gas, b.biogenic]))),
-      coverageNote: "Resumo limitado às fontes recebidas pelo chamador; não confirma completude da consulta. Anos sem emissão informada são ausentes, não zero. Mercado é apresentado apenas nos detalhes, sem substituir localização.",
+
+  const topSources = rankedSources
+    .sort((a, b) => b.totalEmission - a.totalEmission || b.latestEmission - a.latestEmission)
+    .slice(0, maxTopSources);
+
+  return {
+    meta: {
+      totalActiveSources: sources.length,
+      categoryCount: categorySummaries.length,
+      topSourcesIncluded: topSources.length,
+      yearsCovered: Array.from(allYears).sort(),
     },
-    sourceDetails,
-    targets: input.targets.map(item => pick(item, ["scope", "base_year", "target_year", "reduction_percent", "type", "intensity_metric"])),
-    actions: input.actions.map(item => pick(item, ["title", "scope", "category_id", "estimated_reduction", "status", "deadline", "investment_brl"])),
-    productionData: input.productionData.map(item => pick(item, ["year", "volume", "unit"])),
-    compaction: { omittedSourceDetails: 0, omittedTargets: 0, omittedActions: 0, omittedProduction: 0 },
+    validScopeCategories,
+    categorySummaries,
+    topSources,
   };
-  let serialized = JSON.stringify(payload);
-  // Optional detail is removed whole; baseline, aggregates, goal and category references never disappear.
-  while (serialized.length > input.maxChars) {
-    if (payload.sourceDetails.length) { payload.sourceDetails.pop(); payload.compaction.omittedSourceDetails++; }
-    else if (payload.actions.length) { payload.actions.pop(); payload.compaction.omittedActions++; }
-    else if (payload.targets.length) { payload.targets.pop(); payload.compaction.omittedTargets++; }
-    else if (payload.productionData.length) { payload.productionData.pop(); payload.compaction.omittedProduction++; }
-    else throw new PromptPayloadTooLargeError();
-    serialized = JSON.stringify(payload);
+}
+
+/**
+ * Monta e serializa o payload final do prompt com poda progressiva para
+ * garantir que o JSON fique abaixo do teto definido (padrão: 45.000 chars).
+ */
+export function buildBoundedPromptJson(params: {
+  goal: string;
+  organization: Record<string, unknown>;
+  baseline: unknown;
+  annualTotals: unknown;
+  scenarioBaseline: unknown;
+  sources: EmissionSourceRow[];
+  targets: Array<Record<string, unknown>>;
+  actions: Array<Record<string, unknown>>;
+  productionData: Array<Record<string, unknown>>;
+  maxChars?: number;
+}): {
+  serialized: string;
+  validScopeCategories: Array<{ scope: number; categoryId: string }>;
+} {
+  const maxChars = params.maxChars ?? DEFAULT_MAX_PROMPT_CHARS;
+
+  const compactActions = (limit: number) =>
+    params.actions.slice(0, limit).map((a) => ({
+      title: truncateText(String(a.title ?? ""), 100),
+      scope: a.scope,
+      categoryId: a.category_id,
+      estimatedReduction: a.estimated_reduction,
+      status: a.status,
+      deadline: a.deadline,
+      investmentBrl: a.investment_brl,
+    }));
+
+  const compactTargets = params.targets.slice(0, 20).map((t) => ({
+    scope: t.scope,
+    baseYear: t.base_year,
+    targetYear: t.target_year,
+    reductionPercent: t.reduction_percent,
+    type: t.type,
+    intensityMetric: t.intensity_metric,
+  }));
+
+  const compactProduction = params.productionData.map((p) => ({
+    year: p.year,
+    volume: p.volume,
+    unit: p.unit,
+  }));
+
+  // Tentativas progressivas: completa -> 8 top sources -> sem top sources (apenas agregados)
+  const tiers = [
+    { maxTopSources: 20, maxActions: 40 },
+    { maxTopSources: 8, maxActions: 25 },
+    { maxTopSources: 0, maxActions: 15 },
+  ];
+
+  let lastSerialized = "";
+  let validPairs: Array<{ scope: number; categoryId: string }> = [];
+
+  for (const tier of tiers) {
+    const compacted = compactEmissionSources(params.sources, {
+      maxTopSources: tier.maxTopSources,
+    });
+    validPairs = compacted.validScopeCategories;
+
+    const payload = {
+      managerGoal: params.goal,
+      organization: params.organization,
+      baseline: params.baseline,
+      annualTotals: params.annualTotals,
+      scenarioBaseline: params.scenarioBaseline,
+      inventorySummary: compacted,
+      existingTargets: compactTargets,
+      existingActions: compactActions(tier.maxActions),
+      productionData: compactProduction,
+    };
+
+    lastSerialized = JSON.stringify(payload);
+    if (lastSerialized.length <= maxChars) {
+      return { serialized: lastSerialized, validScopeCategories: validPairs };
+    }
   }
-  return { serialized, validScopeCategories };
+
+  throw new PromptPayloadTooLargeError(lastSerialized.length, maxChars);
 }
