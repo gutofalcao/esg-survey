@@ -393,3 +393,120 @@ CREATE POLICY legal_acceptances_select_own_or_super_admin ON public.legal_accept
        FROM public.user_roles ur
       WHERE ((ur.user_id = ( SELECT auth.uid() AS uid)) AND ((ur.role)::text = 'super_admin'::text))))
   );
+
+-- 6. Políticas restritivas de empresa ativa (24 políticas, 8 tabelas) --------------------------------
+-- Reproduzem o estado atual do banco: leitura só de empresa ativa (ou super admin); inclusão e
+-- alteração só em empresa ativa. São RESTRICTIVE: somam-se às políticas permissivas de cada tabela.
+-- RLS já está habilitado nessas tabelas pelas migrações anteriores.
+
+DROP POLICY IF EXISTS rls_restrict_active_org_select ON public.emission_sources;
+CREATE POLICY rls_restrict_active_org_select ON public.emission_sources
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (public.is_organization_active_or_super_admin(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_insert ON public.emission_sources;
+CREATE POLICY rls_restrict_active_org_insert ON public.emission_sources
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.is_organization_active(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_update ON public.emission_sources;
+CREATE POLICY rls_restrict_active_org_update ON public.emission_sources
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.is_organization_active(organization_id))
+  WITH CHECK (public.is_organization_active(organization_id));
+
+DROP POLICY IF EXISTS rls_restrict_active_org_select ON public.monthly_targets;
+CREATE POLICY rls_restrict_active_org_select ON public.monthly_targets
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (public.is_organization_active_or_super_admin(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_insert ON public.monthly_targets;
+CREATE POLICY rls_restrict_active_org_insert ON public.monthly_targets
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.is_organization_active(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_update ON public.monthly_targets;
+CREATE POLICY rls_restrict_active_org_update ON public.monthly_targets
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.is_organization_active(organization_id))
+  WITH CHECK (public.is_organization_active(organization_id));
+
+DROP POLICY IF EXISTS rls_restrict_active_org_select ON public.organization_invitations;
+CREATE POLICY rls_restrict_active_org_select ON public.organization_invitations
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (public.is_organization_active_or_super_admin(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_insert ON public.organization_invitations;
+CREATE POLICY rls_restrict_active_org_insert ON public.organization_invitations
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.is_organization_active(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_update ON public.organization_invitations;
+CREATE POLICY rls_restrict_active_org_update ON public.organization_invitations
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.is_organization_active(organization_id))
+  WITH CHECK (public.is_organization_active(organization_id));
+
+DROP POLICY IF EXISTS rls_restrict_active_org_select ON public.period_entries;
+CREATE POLICY rls_restrict_active_org_select ON public.period_entries
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (public.is_organization_active_or_super_admin(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_insert ON public.period_entries;
+CREATE POLICY rls_restrict_active_org_insert ON public.period_entries
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.is_organization_active(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_update ON public.period_entries;
+CREATE POLICY rls_restrict_active_org_update ON public.period_entries
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.is_organization_active(organization_id))
+  WITH CHECK (public.is_organization_active(organization_id));
+
+DROP POLICY IF EXISTS rls_restrict_active_org_select ON public.production_data;
+CREATE POLICY rls_restrict_active_org_select ON public.production_data
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (public.is_organization_active_or_super_admin(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_insert ON public.production_data;
+CREATE POLICY rls_restrict_active_org_insert ON public.production_data
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.is_organization_active(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_update ON public.production_data;
+CREATE POLICY rls_restrict_active_org_update ON public.production_data
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.is_organization_active(organization_id))
+  WITH CHECK (public.is_organization_active(organization_id));
+
+DROP POLICY IF EXISTS rls_restrict_active_org_select ON public.reduction_actions;
+CREATE POLICY rls_restrict_active_org_select ON public.reduction_actions
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (public.is_organization_active_or_super_admin(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_insert ON public.reduction_actions;
+CREATE POLICY rls_restrict_active_org_insert ON public.reduction_actions
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.is_organization_active(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_update ON public.reduction_actions;
+CREATE POLICY rls_restrict_active_org_update ON public.reduction_actions
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.is_organization_active(organization_id))
+  WITH CHECK (public.is_organization_active(organization_id));
+
+DROP POLICY IF EXISTS rls_restrict_active_org_select ON public.reduction_targets;
+CREATE POLICY rls_restrict_active_org_select ON public.reduction_targets
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (public.is_organization_active_or_super_admin(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_insert ON public.reduction_targets;
+CREATE POLICY rls_restrict_active_org_insert ON public.reduction_targets
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.is_organization_active(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_update ON public.reduction_targets;
+CREATE POLICY rls_restrict_active_org_update ON public.reduction_targets
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.is_organization_active(organization_id))
+  WITH CHECK (public.is_organization_active(organization_id));
+
+DROP POLICY IF EXISTS rls_restrict_active_org_select ON public.verification_certificates;
+CREATE POLICY rls_restrict_active_org_select ON public.verification_certificates
+  AS RESTRICTIVE FOR SELECT TO authenticated
+  USING (public.is_organization_active_or_super_admin(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_insert ON public.verification_certificates;
+CREATE POLICY rls_restrict_active_org_insert ON public.verification_certificates
+  AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (public.is_organization_active(organization_id));
+DROP POLICY IF EXISTS rls_restrict_active_org_update ON public.verification_certificates;
+CREATE POLICY rls_restrict_active_org_update ON public.verification_certificates
+  AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (public.is_organization_active(organization_id))
+  WITH CHECK (public.is_organization_active(organization_id));
