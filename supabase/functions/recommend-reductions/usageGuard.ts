@@ -1,13 +1,24 @@
 // supabase/functions/recommend-reductions/usageGuard.ts
-import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+// Structural type shared by the authenticated Deno client and offline test doubles.
+interface RpcClient {
+  rpc(name: string, args: Record<string, unknown>): PromiseLike<{
+    data: unknown;
+    error: { message?: string; code?: string } | null;
+  }>;
+}
+
+// Vitest runs outside Deno; only the server runtime supplies these settings.
+const env = (globalThis as typeof globalThis & {
+  Deno?: { env: { get(name: string): string | undefined } };
+}).Deno?.env;
 
 export const AI_LIMITS = {
   functionName: "recommend-reductions",
-  cooldownSeconds: Number(Deno.env.get("AI_RECO_COOLDOWN_SECONDS") ?? "30"),
-  hourlyLimit: Number(Deno.env.get("AI_RECO_HOURLY_LIMIT") ?? "5"),
-  monthlyLimit: Number(Deno.env.get("AI_RECO_MONTHLY_LIMIT") ?? "30"),
-  inputCostPer1MUsd: Number(Deno.env.get("AI_INPUT_COST_PER_1M_USD") ?? "0"),
-  outputCostPer1MUsd: Number(Deno.env.get("AI_OUTPUT_COST_PER_1M_USD") ?? "0"),
+  cooldownSeconds: Number(env?.get("AI_RECO_COOLDOWN_SECONDS") ?? "30"),
+  hourlyLimit: Number(env?.get("AI_RECO_HOURLY_LIMIT") ?? "5"),
+  monthlyLimit: Number(env?.get("AI_RECO_MONTHLY_LIMIT") ?? "30"),
+  inputCostPer1MUsd: Number(env?.get("AI_INPUT_COST_PER_1M_USD") ?? "0"),
+  outputCostPer1MUsd: Number(env?.get("AI_OUTPUT_COST_PER_1M_USD") ?? "0"),
 } as const;
 
 export interface ReserveErrorResponse {
@@ -88,14 +99,16 @@ export function mapReserveRpcError(error: { message?: string; code?: string } | 
 }
 
 export async function reserveAiUsage(
-  db: SupabaseClient,
+  db: RpcClient,
   params: {
     organizationId: string;
     model: string;
     inputChars: number;
   },
 ): Promise<{ logId: string; error: null } | { logId: null; error: ReserveErrorResponse }> {
-  const { data, error } = await db.rpc("reserve_ai_usage", {
+  let result: Awaited<ReturnType<RpcClient["rpc"]>>;
+  try {
+    result = await db.rpc("reserve_ai_usage", {
     _org_id: params.organizationId,
     _function_name: AI_LIMITS.functionName,
     _model: params.model,
@@ -103,7 +116,11 @@ export async function reserveAiUsage(
     _cooldown_seconds: AI_LIMITS.cooldownSeconds,
     _hourly_limit: AI_LIMITS.hourlyLimit,
     _monthly_limit: AI_LIMITS.monthlyLimit,
-  });
+    });
+  } catch {
+    return { logId: null, error: mapReserveRpcError(null) };
+  }
+  const { data, error } = result;
 
   if (error || typeof data !== "string") {
     console.error("[recommend-reductions] reserve_ai_usage blocked/failed:", {
@@ -117,7 +134,7 @@ export async function reserveAiUsage(
 }
 
 export async function finalizeAiUsage(
-  db: SupabaseClient,
+  db: RpcClient,
   params: {
     logId: string;
     status: "succeeded" | "failed";

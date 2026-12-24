@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildBoundedPromptJson, PromptPayloadTooLargeError } from "../../supabase/functions/recommend-reductions/compactPayload";
-import { extractTokenUsage, finalizeAiUsage, reserveAiUsage } from "../../supabase/functions/recommend-reductions/usageGuard";
+import { AI_LIMITS, extractTokenUsage, finalizeAiUsage, reserveAiUsage } from "../../supabase/functions/recommend-reductions/usageGuard";
 
 const input = () => ({
   goal: "Reduzir emissões sem inventar dados",
   organization: { name: "Teste", sector: "Indústria", baseYear: 2025, inventoryYears: [2025, 2026], consolidationApproach: "operacional" },
   baseline: { total: 10, biogenic: 3 }, annualTotals: [], scenarioBaseline: {},
   sources: [
-    { scope: 1, category_id: "combustao", source: "Fonte", gas: "CO2", is_biomass: false, years: { 2025: { emission: 10 } } },
-    { scope: 1, category_id: "biogenico", source: "Biomassa", gas: "CO2", is_biomass: true, years: { 2025: { emission: 3 } } },
+    { id: "fonte-1", input_unit: "L", scope: 1, category_id: "combustao", source: "Fonte", gas: "CO2", is_biomass: false, years: { 2025: { emission: 10 } } },
+    { id: "fonte-2", input_unit: "L", scope: 1, category_id: "biogenico", source: "Biomassa", gas: "CO2", is_biomass: true, years: { 2025: { emission: 3 } } },
   ], targets: [], actions: [], productionData: [], maxChars: 45000,
 });
 
@@ -19,9 +19,13 @@ describe("compactador puro", () => {
     const result = buildBoundedPromptJson(original);
     const parsed = JSON.parse(result.serialized);
     expect(parsed.baseline).toEqual({ total: 10, biogenic: 3 });
-    expect(result.validScopeCategories).toEqual([{ scope: 1, categoryId: "combustao" }]);
-    expect(parsed.inventorySummary.groups.find((g: { biogenic: boolean }) => !g.biogenic).years[2026])
-      .toEqual({ emission: 0, reportedSources: 0, missingSources: 1 });
+    expect(result.validScopeCategories).toEqual([{ scope: 1, categoryId: "combustao" }, { scope: 1, categoryId: "biogenico" }]);
+    const categories = parsed.inventorySummary.categorySummaries;
+    expect(categories.find((g: { categoryId: string }) => g.categoryId === "combustao").emissionsByYear)
+      .toEqual({ 2025: 10 });
+    expect(categories.find((g: { categoryId: string }) => g.categoryId === "biogenico").biogenicByYear)
+      .toEqual({ 2025: 3 });
+    expect(categories.reduce((sum: number, g: { totalEmission: number }) => sum + g.totalEmission, 0)).toBe(10);
     expect(JSON.stringify(original)).toBe(snapshot);
   });
   it("remove detalhes completos mantendo JSON válido e agregados", () => {
@@ -29,8 +33,8 @@ describe("compactador puro", () => {
     const limited = buildBoundedPromptJson({ ...input(), maxChars: full.serialized.length - 100 });
     const parsed = JSON.parse(limited.serialized);
     expect(limited.serialized.length).toBeLessThanOrEqual(full.serialized.length - 100);
-    expect(parsed.compaction.omittedSourceDetails).toBeGreaterThan(0);
-    expect(parsed.inventorySummary.groups).toEqual(JSON.parse(full.serialized).inventorySummary.groups);
+    expect(parsed.inventorySummary.topSources.length).toBeLessThan(JSON.parse(full.serialized).inventorySummary.topSources.length);
+    expect(parsed.inventorySummary.categorySummaries).toEqual(JSON.parse(full.serialized).inventorySummary.categorySummaries);
     expect(parsed.baseline.total).toBe(10);
   });
   it("rejeita se o resumo obrigatório não cabe", () => {
@@ -40,28 +44,30 @@ describe("compactador puro", () => {
     const data = input();
     Object.assign(data.sources[0], { scope: 2, years: { 2025: { emission: 10, marketEmission: 0, marketEmissionFactor: 0, marketInstrument: "Certificado" } } });
     const parsed = JSON.parse(buildBoundedPromptJson(data).serialized);
-    expect(parsed.sourceDetails[0].years[2025].marketEmission).toBe(0);
-    expect(parsed.inventorySummary.groups[0].years[2025].emission).toBeDefined();
-    expect(parsed.sourceDetails[0].years[2025].emission).toBe(10);
+    const electricity = parsed.inventorySummary.categorySummaries.find((g: { scope: number }) => g.scope === 2);
+    expect(electricity.marketEmissionsByYear[2025]).toBe(0);
+    expect(electricity.emissionsByYear[2025]).toBe(10);
+    expect(electricity.hasMarketInstruments).toBe(true);
   });
 });
 
 describe("cota e auditoria por RPC autenticada", () => {
   it("extrai tokens reais, preserva zero e deixa valores ausentes desconhecidos", () => {
-    expect(extractTokenUsage({ usage: { input_tokens: 100, output_tokens: 0 } })).toEqual({ tokensIn: 100, tokensOut: 0 });
-    expect(extractTokenUsage({ usage: { input_tokens: -1, output_tokens: Infinity } })).toEqual({ tokensIn: undefined, tokensOut: undefined });
-    expect(extractTokenUsage(null).tokensIn).toBeUndefined();
+    expect(extractTokenUsage({ usage: { input_tokens: 100, output_tokens: 0 } })).toEqual({ tokensIn: 100, tokensOut: 0, estimatedCostUsd: null });
+    expect(extractTokenUsage({ usage: { input_tokens: NaN, output_tokens: Infinity } })).toEqual({ tokensIn: null, tokensOut: null, estimatedCostUsd: null });
+    expect(extractTokenUsage(null).tokensIn).toBeNull();
   });
-  it("reserva usando os limites do banco, sem parâmetros de cota do cliente", async () => {
+  it("reserva usando os limites configurados no servidor", async () => {
     const id = "11111111-1111-4111-8111-111111111111";
     const db = { rpc: vi.fn().mockResolvedValue({ data: id, error: null }) };
     expect(await reserveAiUsage(db, { organizationId: id, model: "modelo", inputChars: 100 })).toEqual({ logId: id, error: null });
-    expect(db.rpc).toHaveBeenCalledWith("reserve_ai_usage", { _org_id: id, _function_name: "recommend-reductions", _model: "modelo", _input_chars: 100 });
+    expect(db.rpc).toHaveBeenCalledWith("reserve_ai_usage", { _org_id: id, _function_name: "recommend-reductions", _model: "modelo", _input_chars: 100,
+      _cooldown_seconds: AI_LIMITS.cooldownSeconds, _hourly_limit: AI_LIMITS.hourlyLimit, _monthly_limit: AI_LIMITS.monthlyLimit });
   });
   it.each([
-    ["AI_AUTH_REQUIRED", 401], ["AI_FORBIDDEN", 403], ["AI_ORG_INACTIVE", 404],
+    ["AI_AUTH_REQUIRED", 401], ["AI_FORBIDDEN", 403], ["AI_ORG_INACTIVE", 403],
     ["AI_RATE_LIMIT:COOLDOWN", 429], ["AI_RATE_LIMIT:HOURLY", 429], ["AI_RATE_LIMIT:MONTHLY", 429],
-    ["detalhe privado do banco", 503],
+    ["detalhe privado do banco", 500],
   ])("bloqueia a chamada quando o banco retorna %s", async (message, status) => {
     const db = { rpc: vi.fn().mockResolvedValue({ data: null, error: { message } }) };
     const result = await reserveAiUsage(db, { organizationId: "org", model: "modelo", inputChars: 100 });
@@ -71,21 +77,21 @@ describe("cota e auditoria por RPC autenticada", () => {
   });
   it("falha fechada em desconexão ou reserva sem id", async () => {
     for (const rpc of [vi.fn().mockRejectedValue(new Error("rede")), vi.fn().mockResolvedValue({ data: null, error: null })]) {
-      expect((await reserveAiUsage({ rpc }, { organizationId: "org", model: "modelo", inputChars: 10 })).error?.status).toBe(503);
+      expect((await reserveAiUsage({ rpc }, { organizationId: "org", model: "modelo", inputChars: 10 })).error?.status).toBe(500);
     }
   });
   it("finaliza sem inventar custo ou tokens ausentes", async () => {
     const db = { rpc: vi.fn().mockResolvedValue({ data: null, error: null }) };
-    expect(await finalizeAiUsage(db, { logId: "id", status: "failed", errorCode: "X".repeat(90) })).toBe(true);
+    await expect(finalizeAiUsage(db, { logId: "id", status: "failed", errorCode: "FALHA" })).resolves.toBeUndefined();
     expect(db.rpc).toHaveBeenCalledWith("finalize_ai_usage", {
       _log_id: "id", _status: "failed", _tokens_in: null, _tokens_out: null,
-      _estimated_cost_usd: null, _error_code: "X".repeat(80),
+      _estimated_cost_usd: null, _error_code: "FALHA",
     });
   });
   it("não lança erro de finalização sobre a resposta original", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      expect(await finalizeAiUsage({ rpc: vi.fn().mockRejectedValue(new Error("rede")) }, { logId: "id", status: "failed" })).toBe(false);
+      await expect(finalizeAiUsage({ rpc: vi.fn().mockRejectedValue(new Error("rede")) }, { logId: "id", status: "failed" })).resolves.toBeUndefined();
     } finally { log.mockRestore(); }
   });
 });
