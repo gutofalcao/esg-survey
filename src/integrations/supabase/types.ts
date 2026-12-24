@@ -14,6 +14,63 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_usage_logs: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          error_code: string | null
+          estimated_cost_usd: number | null
+          function_name: string
+          id: string
+          input_chars: number | null
+          model: string | null
+          organization_id: string
+          status: string
+          tokens_in: number | null
+          tokens_out: number | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          error_code?: string | null
+          estimated_cost_usd?: number | null
+          function_name: string
+          id?: string
+          input_chars?: number | null
+          model?: string | null
+          organization_id: string
+          status?: string
+          tokens_in?: number | null
+          tokens_out?: number | null
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          error_code?: string | null
+          estimated_cost_usd?: number | null
+          function_name?: string
+          id?: string
+          input_chars?: number | null
+          model?: string | null
+          organization_id?: string
+          status?: string
+          tokens_in?: number | null
+          tokens_out?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_usage_logs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_logs: {
         Row: {
           action: string
@@ -128,6 +185,37 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      legal_acceptances: {
+        Row: {
+          accepted_at: string
+          document_type: string
+          id: string
+          legal_version: string
+          source: string
+          user_agent: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string
+          document_type: string
+          id?: string
+          legal_version: string
+          source?: string
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          accepted_at?: string
+          document_type?: string
+          id?: string
+          legal_version?: string
+          source?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: []
       }
       monthly_targets: {
         Row: {
@@ -820,6 +908,21 @@ export type Database = {
         Returns: boolean
       }
       cancel_organization: { Args: { _org_id: string }; Returns: undefined }
+      finalize_ai_usage: {
+        Args: {
+          _error_code?: string
+          _estimated_cost_usd?: number
+          _log_id: string
+          _status: string
+          _tokens_in?: number
+          _tokens_out?: number
+        }
+        Returns: undefined
+      }
+      has_accepted_legal_version: {
+        Args: { _legal_version: string }
+        Returns: boolean
+      }
       has_app_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -830,6 +933,11 @@ export type Database = {
       invitation_company_name: { Args: { _token: string }; Returns: string }
       is_org_member: {
         Args: { _org_id: string; _user_id: string }
+        Returns: boolean
+      }
+      is_organization_active: { Args: { _org_id: string }; Returns: boolean }
+      is_organization_active_or_super_admin: {
+        Args: { _org_id: string }
         Returns: boolean
       }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
@@ -843,6 +951,27 @@ export type Database = {
           email: string
           user_id: string
         }[]
+      }
+      record_legal_acceptance: {
+        Args: {
+          _documents?: string[]
+          _legal_version: string
+          _source?: string
+          _user_agent?: string
+        }
+        Returns: undefined
+      }
+      reserve_ai_usage: {
+        Args: {
+          _cooldown_seconds?: number
+          _function_name: string
+          _hourly_limit?: number
+          _input_chars?: number
+          _model?: string
+          _monthly_limit?: number
+          _org_id: string
+        }
+        Returns: string
       }
     }
     Enums: {
