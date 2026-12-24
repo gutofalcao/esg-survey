@@ -18,6 +18,8 @@ jobs:
       - run: npm install -g bun@1
       - run: bun install --frozen-lockfile
       - run: bun run lint
+      # As funções do servidor não passam pelo tsc do aplicativo nem pelo build.
+      - run: npx --yes deno@2 check --config supabase/functions/recommend-reductions/deno.json supabase/functions/recommend-reductions/index.ts
       - run: bunx tsc -p tsconfig.app.json --noEmit
       - run: bun run test
       - run: bun run build

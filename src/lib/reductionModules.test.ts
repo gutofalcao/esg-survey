@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildBoundedPromptJson, PromptPayloadTooLargeError } from "../../supabase/functions/recommend-reductions/compactPayload";
-import { AI_LIMITS, extractTokenUsage, finalizeAiUsage, reserveAiUsage } from "../../supabase/functions/recommend-reductions/usageGuard";
+import { AI_LIMITS, envNumber, extractTokenUsage, finalizeAiUsage, reserveAiUsage } from "../../supabase/functions/recommend-reductions/usageGuard";
 
 const input = () => ({
   goal: "Reduzir emissões sem inventar dados",
@@ -48,6 +48,31 @@ describe("compactador puro", () => {
     expect(electricity.marketEmissionsByYear[2025]).toBe(0);
     expect(electricity.emissionsByYear[2025]).toBe(10);
     expect(electricity.hasMarketInstruments).toBe(true);
+  });
+});
+
+describe("resumo do ano de referência", () => {
+  const row = (id: string, over: object) => ({ id, input_unit: "MWh", scope: 2, category_id: "eletricidade_grid", source: id, gas: "CO2", is_biomass: false, years: {}, ...over });
+  const summary = (sources: ReturnType<typeof row>[]) =>
+    JSON.parse(buildBoundedPromptJson({ ...input(), referenceYear: 2026, sources }).serialized).inventorySummary;
+  it("ordena pelas emissões do ano escolhido, e não pela soma dos anos", () => {
+    const result = summary([
+      row("desativada", { years: { 2025: { emission: 1000 }, 2026: { emission: 1 } } }),
+      row("atual", { emission_factor: 0.05, years: { 2026: { emission: 9, activityData: 180 } } }),
+    ]);
+    expect(result.topSources[0]).toMatchObject({ source: "atual", totalEmission: 9, activity: 180, emissionFactor: 0.05 });
+    expect(result.categorySummaries[0].totalEmission).toBe(10);
+  });
+  it("não informa total de mercado quando a cobertura está incompleta", () => {
+    const [category] = summary([
+      row("a", { years: { 2026: { emission: 5, activityData: 100, marketEmission: 1 } } }),
+      row("b", { years: { 2026: { emission: 5, activityData: 100 } } }),
+    ]).categorySummaries;
+    expect(category.marketEmissionsByYear).toEqual({});
+    expect(category.incompleteMarketYears).toEqual(["2026"]);
+  });
+  it("limite mal configurado volta ao padrão em vez de liberar o uso", () => {
+    expect([envNumber("abc", 5), envNumber("", 5), envNumber("-1", 5), envNumber(undefined, 5), envNumber("0", 5), envNumber("8", 5)]).toEqual([5, 5, 5, 5, 0, 8]);
   });
 });
 

@@ -14,6 +14,8 @@
 - Keep the advice contract and baseline aggregation in the function's pure `contracts.ts`, shared with frontend validation and tests; recommendations remain advisory and do not mutate inventory records. Why: consistent validation without automatic business changes.
 - Generate Gateway model declarations for both the app and the function; use the function's Deno import map for the pinned server SDK. Why: model-specific types and deployable imports.
 - Calculate advisory annual scenarios in the shared pure contract from server-read category totals, explicit action rates and production assumptions; use linear implementation and maximum overlapping category rates, never sum them. Why: reproducible intensity estimates without double counting or altering inventory records.
+- Request and response shapes of `recommend-reductions` are the ones in `contracts.ts` and ReductionAdvisor.tsx; change all together and run `deno check` on the function. Why: neither the app build nor Vitest covers index.ts, and a mismatch once broke every analysis.
+- Reserve usage (`usageGuard.ts`) only after the compact payload is ready, and finalize every reservation on success and failure; payload summaries rank by the reference year. Why: failed validation must not consume quota and old years must not drive priorities.
 
 ## Public inventory demonstrations
 - Keep public aggregate inventories and hypothetical projections in the isolated authenticated demonstration route, with in-memory adjustments and no business writes or AI calls; reuse the shared scenario engine and emissions charts only for display. Why: demonstrate numerical behavior without seeding fictional production records or claiming category/gas detail, verified projections or invented production denominators.

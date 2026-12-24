@@ -1,7 +1,7 @@
 // supabase/functions/recommend-reductions/compactPayload.ts
 
 export interface YearRecord {
-  activity?: number | null;
+  activityData?: number | null;
   emission?: number | null;
   emissionFactor?: number | null;
   marketEmissionFactor?: number | null;
@@ -10,12 +10,14 @@ export interface YearRecord {
 }
 
 export interface EmissionSourceRow {
-  id: string;
+  id?: string;
   scope: number;
   category_id: string;
   source: string;
   gas: string;
   input_unit: string | null;
+  emission_factor?: number | null;
+  emission_factor_unit?: string | null;
   is_biomass: boolean | null;
   years: Record<string, YearRecord> | null;
 }
@@ -27,7 +29,10 @@ export interface CategorySummary {
   gases: string[];
   emissionsByYear: Record<string, number>;
   marketEmissionsByYear?: Record<string, number>;
+  /** Anos em que só parte das fontes tem fator de mercado: o total não é informado. */
+  incompleteMarketYears?: string[];
   biogenicByYear?: Record<string, number>;
+  /** Soma do ano de referência; sem ele, de todos os anos. */
   totalEmission: number;
   sharePercent: number;
   hasMarketInstruments: boolean;
@@ -42,7 +47,11 @@ export interface TopSourceSummary {
   isBiomass: boolean;
   latestYear: string | null;
   latestEmission: number;
+  /** Emissão no ano de referência; sem ele, soma de todos os anos. */
   totalEmission: number;
+  activity?: number | null;
+  emissionFactor?: number | null;
+  emissionFactorUnit?: string | null;
   hasMarketInstrument: boolean;
 }
 
@@ -91,9 +100,11 @@ function truncateText(text: string | null | undefined, maxLen: number): string {
  */
 export function compactEmissionSources(
   sources: EmissionSourceRow[],
-  options: { maxTopSources?: number } = {},
+  options: { maxTopSources?: number; referenceYear?: number } = {},
 ): CompactedInventory {
   const maxTopSources = options.maxTopSources ?? 20;
+  // Somar anos distintos daria prioridade a fontes grandes no passado e já desativadas.
+  const counts = (year: string) => options.referenceYear === undefined || year === String(options.referenceYear);
 
   type Acc = {
     scope: number;
@@ -102,6 +113,7 @@ export function compactEmissionSources(
     gases: Set<string>;
     emissionsByYear: Record<string, number>;
     marketEmissionsByYear: Record<string, number>;
+    incompleteMarketYears: Set<string>;
     biogenicByYear: Record<string, number>;
     totalEmission: number;
     hasMarketData: boolean;
@@ -125,6 +137,7 @@ export function compactEmissionSources(
         gases: new Set<string>(),
         emissionsByYear: {},
         marketEmissionsByYear: {},
+        incompleteMarketYears: new Set<string>(),
         biogenicByYear: {},
         totalEmission: 0,
         hasMarketData: false,
@@ -137,7 +150,8 @@ export function compactEmissionSources(
     acc.sourceCount += 1;
     if (row.gas) acc.gases.add(row.gas);
 
-    const isBiogenicCo2 = Boolean(row.is_biomass) && row.gas?.toUpperCase() === "CO2";
+    // Mesma regra de inventoryBaseline, para os totais do resumo baterem com os do inventário.
+    const isBiogenicCo2 = Boolean(row.is_biomass);
     const yearsObj = row.years ?? {};
     let sourceTotal = 0;
     let latestYear: string | null = null;
@@ -164,13 +178,17 @@ export function compactEmissionSources(
       } else {
         if (emission > 0) {
           acc.emissionsByYear[yearKey] = (acc.emissionsByYear[yearKey] ?? 0) + emission;
-          acc.totalEmission += emission;
-          grandTotalEmission += emission;
-          sourceTotal += emission;
+          if (counts(yearKey)) {
+            acc.totalEmission += emission;
+            grandTotalEmission += emission;
+            sourceTotal += emission;
+          }
         }
         if (entry.marketEmission !== undefined && entry.marketEmission !== null) {
           acc.marketEmissionsByYear[yearKey] = (acc.marketEmissionsByYear[yearKey] ?? 0) + marketEmission;
           acc.hasMarketData = true;
+        } else if (row.scope === 2 && (emission > 0 || safeNumber(entry.activityData) > 0)) {
+          acc.incompleteMarketYears.add(yearKey);
         }
       }
 
@@ -181,6 +199,7 @@ export function compactEmissionSources(
     }
 
     if (sourceTotal > 0 || (isBiogenicCo2 && latestEmission > 0)) {
+      const reference = yearsObj[String(options.referenceYear ?? latestYear)];
       rankedSources.push({
         scope: row.scope,
         categoryId: row.category_id,
@@ -191,6 +210,9 @@ export function compactEmissionSources(
         latestYear,
         latestEmission: round3(latestEmission),
         totalEmission: round3(sourceTotal),
+        activity: reference?.activityData ?? null,
+        emissionFactor: reference?.emissionFactor ?? row.emission_factor ?? null,
+        emissionFactorUnit: row.emission_factor_unit ?? null,
         hasMarketInstrument: sourceHasInstrument,
       });
     }
@@ -216,7 +238,12 @@ export function compactEmissionSources(
         hasMarketInstruments: acc.hasMarketInstruments,
       };
       if (acc.hasMarketData) {
-        summary.marketEmissionsByYear = roundRecord(acc.marketEmissionsByYear);
+        summary.marketEmissionsByYear = roundRecord(
+          Object.fromEntries(Object.entries(acc.marketEmissionsByYear).filter(([y]) => !acc.incompleteMarketYears.has(y))),
+        );
+      }
+      if (acc.incompleteMarketYears.size) {
+        summary.incompleteMarketYears = Array.from(acc.incompleteMarketYears).sort();
       }
       if (acc.hasBiogenicData) {
         summary.biogenicByYear = roundRecord(acc.biogenicByYear);
@@ -253,6 +280,7 @@ export function compactEmissionSources(
  */
 export function buildBoundedPromptJson(params: {
   goal: string;
+  referenceYear?: number;
   organization: Record<string, unknown>;
   baseline: unknown;
   annualTotals: unknown;
@@ -307,11 +335,13 @@ export function buildBoundedPromptJson(params: {
   for (const tier of tiers) {
     const compacted = compactEmissionSources(params.sources, {
       maxTopSources: tier.maxTopSources,
+      referenceYear: params.referenceYear,
     });
     validPairs = compacted.validScopeCategories;
 
     const payload = {
       managerGoal: params.goal,
+      referenceYear: params.referenceYear,
       organization: params.organization,
       baseline: params.baseline,
       annualTotals: params.annualTotals,

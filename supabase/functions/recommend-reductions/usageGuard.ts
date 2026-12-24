@@ -12,13 +12,19 @@ const env = (globalThis as typeof globalThis & {
   Deno?: { env: { get(name: string): string | undefined } };
 }).Deno?.env;
 
+/** Valor ausente ou inválido volta ao padrão: um limite NaN chegaria nulo ao banco e poderia liberar o uso. */
+export function envNumber(value: string | undefined, fallback: number): number {
+  const parsed = value?.trim() ? Number(value) : NaN;
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 export const AI_LIMITS = {
   functionName: "recommend-reductions",
-  cooldownSeconds: Number(env?.get("AI_RECO_COOLDOWN_SECONDS") ?? "30"),
-  hourlyLimit: Number(env?.get("AI_RECO_HOURLY_LIMIT") ?? "5"),
-  monthlyLimit: Number(env?.get("AI_RECO_MONTHLY_LIMIT") ?? "30"),
-  inputCostPer1MUsd: Number(env?.get("AI_INPUT_COST_PER_1M_USD") ?? "0"),
-  outputCostPer1MUsd: Number(env?.get("AI_OUTPUT_COST_PER_1M_USD") ?? "0"),
+  cooldownSeconds: envNumber(env?.get("AI_RECO_COOLDOWN_SECONDS"), 30),
+  hourlyLimit: envNumber(env?.get("AI_RECO_HOURLY_LIMIT"), 5),
+  monthlyLimit: envNumber(env?.get("AI_RECO_MONTHLY_LIMIT"), 30),
+  inputCostPer1MUsd: envNumber(env?.get("AI_INPUT_COST_PER_1M_USD"), 0),
+  outputCostPer1MUsd: envNumber(env?.get("AI_OUTPUT_COST_PER_1M_USD"), 0),
 } as const;
 
 export interface ReserveErrorResponse {
