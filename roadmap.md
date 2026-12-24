@@ -1,7 +1,10 @@
 # Recomendações de redução por IA
 - [x] Criar módulos isolados de reserva/finalização de cota e compactação pura do inventário, com testes.
 - [x] Compatibilizar o index.ts editado manualmente com contracts.ts e com o pedido e a resposta usados pelo aplicativo.
-- [ ] Versionar no repositório o SQL de ai_usage_logs, reserve_ai_usage, finalize_ai_usage e legal_acceptances, criado direto no banco.
+- [x] Versionar no repositório o SQL de ai_usage_logs, reserve_ai_usage, finalize_ai_usage e legal_acceptances, criado direto no banco.
+- [ ] Permitir recriar o banco pelo repositório: a 0004 está neutralizada e a baseline de IA/aceites depende de organizations.deleted_at, criada nela.
+- [ ] Impedir que a própria pessoa finalize a reserva de IA como falha para não consumir a cota mensal.
+- [ ] Definir como excluir contas com aceites ou uso de IA registrados (chaves ON DELETE RESTRICT).
 - [ ] Gravar o aceite dos Termos por record_legal_acceptance no aplicativo.
 - [x] Integrar análise segura do inventário por organização pelo AI Gateway.
 - [x] Adicionar descrição da meta, seleção de ano e ações priorizadas em Metas & Ações.
